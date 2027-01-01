@@ -27,7 +27,8 @@ $f=$_GET['f']??'';$q=trim($_GET['q']??'');
 $w="m.channel='email'".$vis;$args=[];
 if($q!==''){$w.=' AND (l.name LIKE ? OR l.contact_name LIKE ? OR l.email LIKE ? OR m.subject LIKE ?)';array_push($args,...array_fill(0,4,'%'.$q.'%'));}
 $hav=['unread'=>'HAVING un>0','replied'=>'HAVING ins>0','waiting'=>'HAVING ins=0'][$f]??'';
-$conv=DB::all("SELECT l.id,l.name,l.contact_name,l.email,MAX(m.id) mid,MAX(m.created_at) at,SUM(m.direction='in' AND m.is_read=0) un,SUM(m.direction='in') ins,COUNT(*) n FROM messages m JOIN leads l ON l.id=m.lead_id WHERE $w GROUP BY l.id $hav ORDER BY at DESC LIMIT 150",$args);
+// Without a search the messages are counted first, straight from the index
+$conv=$q===''?DB::all("SELECT l.id,l.name,l.contact_name,l.email,m.mid,m.at,m.un,m.ins,m.n FROM (SELECT lead_id,MAX(id) mid,MAX(created_at) at,SUM(direction='in' AND is_read=0) un,SUM(direction='in') ins,COUNT(*) n FROM messages WHERE channel='email' GROUP BY lead_id $hav) m JOIN leads l ON l.id=m.lead_id WHERE 1=1$vis ORDER BY m.at DESC LIMIT 150"):DB::all("SELECT l.id,l.name,l.contact_name,l.email,MAX(m.id) mid,MAX(m.created_at) at,SUM(m.direction='in' AND m.is_read=0) un,SUM(m.direction='in') ins,COUNT(*) n FROM messages m JOIN leads l ON l.id=m.lead_id WHERE $w GROUP BY l.id $hav ORDER BY at DESC LIMIT 150",$args);
 $last=[];if($conv){[$in,$v]=DB::in(array_column($conv,'mid'));foreach(DB::all("SELECT id,direction,subject,body FROM messages WHERE id IN ($in)",$v) as $r)$last[$r['id']]=$r;}
 $cnt=DB::row("SELECT COUNT(DISTINCT m.lead_id) t,COUNT(DISTINCT CASE WHEN m.direction='in' AND m.is_read=0 THEN m.lead_id END) un FROM messages m JOIN leads l ON l.id=m.lead_id WHERE m.channel='email'".$vis);
 $thread=[];$rep=null;$hasRep=false;
@@ -38,7 +39,7 @@ if($lead){
   $hasRep=report_mode()!=='link'&&DB::val('SELECT id FROM reports WHERE lead_id=?',[$lead['id']]);}
 $sub=$rep?'Re: '.preg_replace('/^((re|fwd?):\s*)+/i','',$rep['subject']):'';
 $ready=Mailer::ready();$imap=Mailer::imapOn();$canSet=can('settings');
-$pick=DB::all("SELECT l.id,l.name,l.contact_name,l.email FROM leads l WHERE l.email<>''$vis ORDER BY COALESCE(l.last_activity,l.created_at) DESC LIMIT 400");
+$pick=DB::all("SELECT l.id,l.name,l.contact_name,l.email FROM (SELECT l.id FROM leads l WHERE l.email<>''$vis ORDER BY COALESCE(l.last_activity,l.created_at) DESC LIMIT 400) x JOIN leads l ON l.id=x.id ORDER BY COALESCE(l.last_activity,l.created_at) DESC");
 $ago=fn($t)=>date('Y-m-d',strtotime($t))===date('Y-m-d')?date('h:i A',strtotime($t)):date('d M',strtotime($t));
 $tabs=[''=>['All',(int)$cnt['t']],'unread'=>['Unread',(int)$cnt['un']],'replied'=>['Replied',null],'waiting'=>['Awaiting reply',null]];
 ?>

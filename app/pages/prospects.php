@@ -16,7 +16,8 @@ $where=implode(' AND ',$w);
 $total=(int)DB::val("SELECT COUNT(*) FROM leads l WHERE $where",$a);
 $per=50;$pg=max(1,(int)($_GET['p']??1));$pages=max(1,(int)ceil($total/$per));
 if(isset($_GET['export']))Outreach::csv(DB::all("SELECT l.* FROM leads l WHERE $where ORDER BY l.id DESC",$a));
-$leads=DB::all("SELECT l.* FROM leads l WHERE $where ORDER BY COALESCE(l.last_activity,l.created_at) DESC,l.id DESC LIMIT $per OFFSET ".(($pg-1)*$per),$a);
+// (first only the ids of this page, then their rows: sorting whole rows is slow with many businesses)
+$leads=DB::all("SELECT ".lead_cols()." FROM (SELECT l.id FROM leads l WHERE $where ORDER BY COALESCE(l.last_activity,l.created_at) DESC,l.id DESC LIMIT $per OFFSET ".(($pg-1)*$per).") x JOIN leads l ON l.id=x.id ORDER BY COALESCE(l.last_activity,l.created_at) DESC,l.id DESC",$a);
 if(isset($_GET['partial'])){$selectable=true;require APP.'/views/leads_table.php';exit;}
 $camps=DB::all('SELECT id,keyword,location FROM campaigns ORDER BY id DESC LIMIT 200');
 $k=DB::row("SELECT COUNT(*) t,SUM(stage='new') nn,SUM(website='') nw,SUM(stage IN ('queued','auditing','reporting','contacting')) wk,SUM(stage='report_ready') rr,SUM(email_status IN ('sent','opened') OR wa_status IN ('sent','delivered','read','manual')) ct,SUM(replied_at IS NOT NULL) rp FROM leads WHERE source='maps'");
