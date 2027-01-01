@@ -11,7 +11,7 @@ if(is_post()){
     if(in_array($a,['design_add','design_del'],true)){
       if(!is_super())throw new Exception('Only the super admin can change designs.');
       if($a==='design_del'){PrivateDesign::remove($_POST['k']??'');flash('Design removed. Your reports use another design now.');}
-      else{$f=$_FILES['zip']??null;if(!$f||$f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name']))throw new Exception('Choose a ZIP file first (your hosting allows up to '.ini_get('upload_max_filesize').').');PrivateDesign::install($f['tmp_name'],(int)$f['size']);flash('Design installed. Choose it under Settings → Report delivery.');}}
+      else{$f=$_FILES['zip']??null;if(!$f||$f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name']))throw new Exception('Choose a ZIP file first (your hosting allows up to '.ini_get('upload_max_filesize').').');PrivateDesign::install($f['tmp_name'],(int)$f['size']);flash('Design installed. Choose it under Settings → Reports &amp; sending.');}}
   }catch(Throwable $e){flash(e($e->getMessage()),'err');}
   redirect(url('updates'));}
 if(isset($_GET['migrate'])){try{$ran=Migrator::run();flash($ran?'Database updated: '.e(implode(', ',$ran)):'Database is up to date.');}catch(Throwable $e){flash('Database update failed: '.e($e->getMessage()),'err');}redirect(url('updates'));}
