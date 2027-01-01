@@ -6,11 +6,13 @@ function cfg($k,$d=null){return $GLOBALS['CFG'][$k]??$d;}
 function app_url(){static $u=null;if($u===null){try{$u=(string)setting('app_url');}catch(Throwable $e){$u='';}$u=rtrim($u?:(string)cfg('url',''),'/');}return $u;}
 function base_url($p=''){
   $u=app_url();
+  // No address saved: for visitors use the one an admin last opened, not the Host header they send
+  if($u===''&&empty($_SESSION['uid']))$u=rtrim((string)setting('cron_url'),'/');
   if($u===''&&isset($_SERVER['HTTP_HOST'])){$u=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'?'https':'http').'://'.$_SERVER['HTTP_HOST'].rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/');}
   return $u.'/'.ltrim($p,'/');}
 function url($r,$q=[]){return 'index.php?'.http_build_query(['r'=>$r]+$q);}
 function redirect($u){header('Location: '.$u);exit;}
-function back($fallback='index.php'){redirect($_SERVER['HTTP_REFERER']??$fallback);}
+function back($fallback='index.php'){$r=(string)($_SERVER['HTTP_REFERER']??'');$p=parse_url($r);redirect(!empty($p['host'])&&strcasecmp($p['host'].(isset($p['port'])?':'.$p['port']:''),(string)($_SERVER['HTTP_HOST']??''))===0?$r:$fallback);}
 function flash($msg=null,$type='ok'){
   if($msg===null){$f=$_SESSION['flash']??[];unset($_SESSION['flash']);return $f;}
   $_SESSION['flash'][]=[$type,$msg];}
