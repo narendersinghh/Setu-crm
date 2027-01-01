@@ -86,6 +86,8 @@ final class CRM{
   static function create($d,$source='manual',$detail='',$custom=[],$extra=[],$set=[]){
     self::$merged=false;
     $d=array_intersect_key($d,array_flip(self::CORE));
+    // Public forms: names are used in emails and WhatsApp messages ("Hi …"), so they may not carry links or line breaks (nobody can use Setu to send their own links)
+    if(in_array($source,['website','webhook','booking','facebook','google'],true))foreach(['name','contact_name','service','city','category'] as $k)if(isset($d[$k]))$d[$k]=trim(preg_replace(['~\S*(?:://|\bwww\.)\S*~iu','/[\s\x00-\x1f]+/u'],' ',(string)$d[$k])??'');
     $d['name']=trim($d['name']??'')?:trim($d['contact_name']??'')?:'Unnamed lead';
     if(isset($d['deal_value'])){
       $raw=trim((string)$d['deal_value']);$d['deal_value']=self::money($raw);

@@ -3,7 +3,7 @@
 require __DIR__.'/app/bootstrap.php';
 $staff=(bool)user();
 session_write_close();
-$t=preg_replace('/[^a-f0-9]/','',$_GET['t']??$_GET['proposal']??'');
+$t=qs_hex(isset($_GET['t'])?'t':'proposal');
 $r=$t?DB::row('SELECT * FROM reports WHERE token=?',[$t]):null;
 if(!$r){http_response_code(404);exit('Report not found');}
 header('X-Robots-Tag: noindex');

@@ -21,6 +21,12 @@ function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().
 function csrf_check(){
   $t=$_POST['_csrf']??$_SERVER['HTTP_X_CSRF']??'';
   if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
+// Body of a webhook call; more than 2 MB is never a real one
+function raw_body($max=2097152){if(stripos((string)($_SERVER['CONTENT_TYPE']??''),'multipart/form-data')===0)return '';if((int)($_SERVER['CONTENT_LENGTH']??0)>$max){http_response_code(413);exit('Too large');}$b=(string)file_get_contents('php://input',false,null,0,$max+1);if(strlen($b)>$max){http_response_code(413);exit('Too large');}return $b;}
+// Query value as text; a list (?x[]=1) counts as empty
+function qs_hex($k){$v=$_GET[$k]??'';return is_string($v)?preg_replace('/[^a-f0-9]/','',$v):'';}
+// Posted value as one text; a list counts as empty
+function post_str($k,$max=5000){$v=$_POST[$k]??'';return is_string($v)?mb_substr(trim($v),0,$max):'';}
 function is_post(){return ($_SERVER['REQUEST_METHOD']??'')==='POST';}
 function json_out($d,$code=200){http_response_code($code);header('Content-Type: application/json');echo json_encode($d,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?session_user():null;return $u;}
