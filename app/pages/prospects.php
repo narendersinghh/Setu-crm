@@ -2,7 +2,8 @@
 $title='Businesses';$subtitle='Found on Google Maps';
 if(is_post()){try{flash(e(Outreach::bulk($_POST['a']??'',array_map('intval',(array)($_POST['ids']??[])))));if(($_POST['a']??'')==='pitch'&&Outreach::byHand($_POST['ch']??[]))redirect(url('outbox'));}catch(Throwable $e){flash(e($e->getMessage()),'err');}back(url('prospects'));}
 $q=trim($_GET['q']??'');$st=$_GET['stage']??'';$cid=(int)($_GET['cid']??0);$web=$_GET['web']??'';$il=$_GET['il']??'';$ind=(int)($_GET['ind']??0);
-$w=["l.source='maps'"];$a=[];
+$w=[$q===''?"l.source='maps'":"CONCAT(l.source)='maps'"]; // (a text search reads the whole table in one go; through the index it would jump between rows)
+$a=[];
 if($q!==''){$w[]='(l.name LIKE ? OR l.email LIKE ? OR l.phone LIKE ? OR l.category LIKE ? OR l.address LIKE ?)';array_push($a,...array_fill(0,5,'%'.$q.'%'));}
 if(isset(stages()[$st])){$w[]='l.stage=?';$a[]=$st;}
 if($st==='working')$w[]="l.stage IN ('queued','auditing','reporting','contacting')";
@@ -13,10 +14,10 @@ if($ind){$w[]='l.industry_id=?';$a[]=$ind;}
 if($web==='1')$w[]="l.website<>''";if($web==='0')$w[]="l.website=''";
 if($il==='1')$w[]='l.is_lead=1';if($il==='0')$w[]='l.is_lead=0';
 $where=implode(' AND ',$w);
-$total=(int)DB::val("SELECT COUNT(*) FROM leads l WHERE $where",$a);
-$per=50;$pg=max(1,(int)($_GET['p']??1));$pages=max(1,(int)ceil($total/$per));
 if(isset($_GET['export']))Outreach::csv(DB::all("SELECT l.* FROM leads l WHERE $where ORDER BY l.id DESC",$a));
-$leads=DB::all("SELECT l.* FROM leads l WHERE $where ORDER BY COALESCE(l.last_activity,l.created_at) DESC,l.id DESC LIMIT $per OFFSET ".(($pg-1)*$per),$a);
+// First only the ids of this page, then their rows: sorting whole rows is slow with many businesses
+$per=50;$pg=max(1,(int)($_GET['p']??1));$ord='COALESCE(l.last_activity,l.created_at) DESC,l.id DESC';[$ids,$total,$pages]=lead_page($where,$a,$ord,$per,$pg,$q!=='');
+$leads=DB::all('SELECT '.lead_cols()." FROM leads l WHERE l.id IN ($ids) ORDER BY $ord");
 if(isset($_GET['partial'])){$selectable=true;require APP.'/views/leads_table.php';exit;}
 $camps=DB::all('SELECT id,keyword,location FROM campaigns ORDER BY id DESC LIMIT 200');
 $k=DB::row("SELECT COUNT(*) t,SUM(stage='new') nn,SUM(website='') nw,SUM(stage IN ('queued','auditing','reporting','contacting')) wk,SUM(stage='report_ready') rr,SUM(email_status IN ('sent','opened') OR wa_status IN ('sent','delivered','read','manual')) ct,SUM(replied_at IS NOT NULL) rp FROM leads WHERE source='maps'");

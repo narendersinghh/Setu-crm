@@ -25,9 +25,8 @@ if($own==='me'){$w[]='l.assigned_to=?';$a[]=$me['id'];}elseif($own==='none')$w[]
 if($fu==='due')$w[]="l.follow_up_at IS NOT NULL AND l.follow_up_at<=NOW() AND l.status NOT IN ('won','lost')";
 $where=implode(' AND ',$w);
 if(isset($_GET['export'])&&$adm)Outreach::csv(DB::all("SELECT l.* FROM leads l WHERE $where ORDER BY l.id DESC",$a));
-$total=(int)DB::val("SELECT COUNT(*) FROM leads l WHERE $where",$a);
-$per=$view==='board'?300:50;$pg=max(1,(int)($_GET['p']??1));$pages=max(1,(int)ceil($total/$per));
-$leads=DB::all("SELECT l.*,u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE $where ORDER BY COALESCE(l.lead_at,l.created_at) DESC,l.id DESC LIMIT $per OFFSET ".(($pg-1)*$per),$a);
+$per=$view==='board'?300:50;$pg=max(1,(int)($_GET['p']??1));$ord='COALESCE(l.lead_at,l.created_at) DESC,l.id DESC';[$lids,$total,$pages]=lead_page($where,$a,$ord,$per,$pg,$q!=='');
+$leads=DB::all("SELECT ".lead_cols().",u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.id IN ($lids) ORDER BY $ord");
 $sc=[];foreach(DB::all('SELECT l.source,COUNT(*) n FROM leads l WHERE l.is_lead=1'.scope().' GROUP BY l.source') as $r)$sc[$r['source']]=(int)$r['n'];
 $k=DB::row("SELECT COUNT(*) t,SUM(l.status='new') nw,SUM(l.created_at>=CURDATE()) td,SUM(l.status='won') wn,SUM(CASE WHEN l.status='won' THEN l.deal_value ELSE 0 END) wv,SUM(CASE WHEN l.status NOT IN ('won','lost') THEN l.deal_value ELSE 0 END) pv,SUM(l.follow_up_at IS NOT NULL AND l.follow_up_at<=NOW() AND l.status NOT IN ('won','lost')) due,SUM(l.assigned_to IS NULL) un FROM leads l WHERE l.is_lead=1".scope());
 $users=$adm?DB::all('SELECT id,name FROM users WHERE active=1 ORDER BY name'):[];

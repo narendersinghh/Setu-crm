@@ -17,7 +17,7 @@ $fm=['noweb'=>"website=''",'web'=>"website<>''",'new'=>"stage='new'",'ready'=>"s
 if(isset($fm[$f]))$w.=' AND '.$fm[$f];
 if(isset($_GET['export']))Outreach::csv(DB::all("SELECT * FROM leads WHERE $w ORDER BY position",$args));
 $total=(int)DB::val("SELECT COUNT(*) FROM leads WHERE $w",$args);$per=50;$pg=max(1,(int)($_GET['p']??1));$pages=max(1,(int)ceil($total/$per));
-$leads=DB::all("SELECT * FROM leads WHERE $w ORDER BY position LIMIT $per OFFSET ".(($pg-1)*$per),$args);
+$leads=DB::all('SELECT '.lead_cols('leads')." FROM leads WHERE $w ORDER BY position LIMIT $per OFFSET ".(($pg-1)*$per),$args);
 $cnt=DB::row("SELECT COUNT(*) t,SUM(website='') nw,SUM(stage='new') nn,SUM(stage='report_ready') rr,SUM(email_status IN ('sent','opened') OR wa_status IN ('sent','delivered','read','manual')) ct,SUM(replied_at IS NOT NULL) rp,SUM(stage='failed') fl,SUM(stage IN ('queued','auditing','reporting','contacting')) wk FROM leads WHERE campaign_id=?",[$id]);
 $live=$c['status']==='searching'||(int)$cnt['wk']>0;
 if(isset($_GET['partial'])){$selectable=true;require APP.'/views/leads_table.php';exit;}

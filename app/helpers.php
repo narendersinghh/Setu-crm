@@ -15,7 +15,13 @@ function redirect($u){header('Location: '.$u);exit;}
 function back($fallback='index.php'){$r=(string)($_SERVER['HTTP_REFERER']??'');$p=parse_url($r);redirect(!empty($p['host'])&&strcasecmp($p['host'].(isset($p['port'])?':'.$p['port']:''),(string)($_SERVER['HTTP_HOST']??''))===0?$r:$fallback);}
 function flash($msg=null,$type='ok'){
   if($msg===null){$f=$_SESSION['flash']??[];unset($_SESSION['flash']);return $f;}
+  if(session_status()===PHP_SESSION_NONE&&PHP_SAPI!=='cli'&&!headers_sent())session_start();
   $_SESSION['flash'][]=[$type,$msg];}
+// Slow work that the visitor does not have to wait for (e.g. asking GitHub for updates): runs after the page was sent
+function after_response($f){register_shutdown_function(function()use($f){
+  ignore_user_abort(true);if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
+  if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();elseif(function_exists('litespeed_finish_request'))litespeed_finish_request();else{while(ob_get_level())ob_end_flush();flush();}
+  try{$f();}catch(Throwable $e){logmsg('After page: '.$e->getMessage());}});}
 function csrf(){if(empty($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_bytes(16));return $_SESSION['csrf'];}
 function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().'">';}
 function csrf_check(){
@@ -70,10 +76,23 @@ function can($p){$r=role();if($r==='super')return true;if($r==='admin')return !i
 // Modules: CRM is always on; Prospecting can be switched off by a super admin
 function modules(){return ['crm'=>['Leads & customers','Leads with a board, enquiries from forms and ads, your own fields, appointments with Google Calendar, automations, WhatsApp, email and AI calls.','users','green',true],'prospecting'=>['Find customers','Search Google Maps, check websites and Google profiles, write audit reports and proposals, and send them by email and WhatsApp.','map','orange',false]];}
 function mod($m){return $m==='crm'||setting('mod_'.$m,'1')==='1';}
+// Columns of the business and lead lists: everything a row shows, without the big texts (Maps data, audit) that make a list slow
+function lead_cols($a='l'){return $a.'.'.implode(','.$a.'.',['id','campaign_id','position','name','contact_name','category','city','phone','phone_source','email','website','rating','reviews','web_score','map_score','stage','progress','progress_msg','last_error','email_status','wa_status','replied_at','replied_via','last_activity','created_at','is_lead','source','source_detail','service','deal_value','status','tags','follow_up_at','assigned_to','lead_at','industry_id','price','price_yearly','proposal_id','report_design']);}
+// One page of ids in list order, and the number of all matches: [ids, total, page count]. A text search has to read every row, so it is done once and not twice
+function lead_page($where,$a,$order,$per,$pg,$search=false){
+  $n=$search?null:(int)DB::val("SELECT COUNT(*) FROM leads l WHERE $where",$a);$of=($pg-1)*$per;
+  $ids=array_column(DB::all("SELECT l.id FROM leads l WHERE $where ORDER BY $order".($search?'':" LIMIT $per OFFSET $of"),$a),'id');
+  if($search){$n=count($ids);$ids=array_slice($ids,$of,$per);}
+  return [$ids?implode(',',array_map('intval',$ids)):'0',$n,max(1,(int)ceil($n/$per))];}
 // SQL filter so sales people only see their own + unassigned leads
 function scope($a='l'){return role()==='sales'?' AND ('.$a.'.assigned_to='.(int)user()['id'].' OR '.$a.'.assigned_to IS NULL)':'';}
 function lead_ok($l){return $l&&(role()!=='sales'||($l['is_lead']&&(!$l['assigned_to']||(int)$l['assigned_to']===(int)user()['id'])));}
 function rbadge($r){$a=roles()[$r]??[ucfirst((string)$r),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
+// Google Fonts that never hold up the page. In the app the list of font files is kept in the browser for a week, so only the first page asks for it
+function fonts_kept($u='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap'){
+  return "<script data-f>(function(u){var d=document,h=d.head,k='setu-fonts',c;function el(t,o){var x=d.createElement(t);for(var i in o)x[i]=o[i];h.appendChild(x);return x}try{c=JSON.parse(localStorage.getItem(k))}catch(e){}if(c&&c.u===u&&Date.now()-c.t<6048e5){el('style',{textContent:c.c});return}el('link',{rel:'preconnect',href:'https://fonts.gstatic.com',crossOrigin:'anonymous'});el('link',{rel:'stylesheet',crossOrigin:'anonymous',href:u,onload:function(){try{var s=[].map.call(this.sheet.cssRules,function(r){return r.cssText}).join('');if(s)localStorage.setItem(k,JSON.stringify({u:u,t:Date.now(),c:s}))}catch(e){}}})})(".json_encode($u,JSON_UNESCAPED_SLASHES).")</script>";}
+// The same for pages that are opened once (report, proposal, booking): the text shows at once, the fonts follow
+function fonts_async($html){return preg_replace_callback('~<link\b[^>]*href="(https://fonts\.googleapis\.com/css2[^"]*)"[^>]*>~',fn($m)=>'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="'.$m[1].'" media="print" onload="this.media=\'all\'"><noscript><link rel="stylesheet" href="'.$m[1].'"></noscript>',$html)??$html;}
 // Stat card used across pages
 function kpi($label,$value,$ic,$c,$foot='',$href=''){return '<'.($href?'a href="'.e($href).'"':'div').' class="stat st-'.$c.'"><span class="st-i">'.icon($ic).'</span><span class="st-l">'.e($label).'</span><b class="st-v">'.$value.'</b>'.($foot!==''?'<small class="st-f">'.$foot.'</small>':'').'</'.($href?'a':'div').'>';}
 // How audit reports reach the business: link (web page), pdf (attachment) or both

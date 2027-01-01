@@ -13,8 +13,8 @@ ini_set('log_errors','1');
 ini_set('error_log',STORAGE.'/logs/php-error-'.substr(hash('sha256','log'.$GLOBALS['CFG']['app_key']),0,10).'.log');
 ini_set('zend.exception_ignore_args','1'); // no passwords or keys in error logs
 mb_internal_encoding('UTF-8');
-require APP.'/vendor/autoload.php';
-spl_autoload_register(function($c){$f=APP.'/lib/'.$c.'.php';if(is_file($f))require $f;});
+// Setu's own classes; the PDF and mail libraries are only loaded when one of them is used
+spl_autoload_register(function($c){static $v=null;$f=APP.'/lib/'.$c.'.php';if(is_file($f)){require $f;return;}$v??=require APP.'/vendor/autoload.php';$v->loadClass($c);});
 require APP.'/helpers.php';
 date_default_timezone_set(setting('timezone','Asia/Kolkata')?:'Asia/Kolkata');
 DB::q("SET time_zone=?",[date('P')]);

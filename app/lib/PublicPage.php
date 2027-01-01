@@ -23,5 +23,15 @@ final class PublicPage{
     $js=$slides?'<script>(function(){var r=document.querySelector(".rw");function f(){r.style.setProperty("--z",Math.min(1,(document.documentElement.clientWidth-24)/1123))}f();addEventListener("resize",f)})()</script>':'';
     [$w1,$w2,$w3,$w4,$w5]=self::bar();$css='<style>:root{--wb:'.$w1.';--wt:'.$w2.';--wl:'.$w3.';--wa:'.$w4.';--wc:'.$w5.'}'.self::fonts().($slides?self::SLIDES:'@media screen{body{padding-top:64px!important}@media(max-width:700px){body{padding-top:104px!important}}}').self::BAR.'</style>';
     $vp=stripos($html,'name="viewport"')===false?'<meta name="viewport" content="width=device-width,initial-scale=1">':'';
-    return str_replace(['</head>','<body>','</body>'],[$css.$vp.'</head>','<body>'.$bar.($slides?'<main class="rw">':''),($slides?'</main>':'').$js.'</body>'],$html);}
+    return fonts_async(self::files(str_replace(['</head>','<body>','</body>'],[$css.$vp.'</head>','<body>'.$bar.($slides?'<main class="rw">':''),($slides?'</main>':'').$js.'</body>'],$html)));}
+  // Photos and logos become files of their own in the browser (assets/uploads/p, named after their content): the text is there
+  // sooner, a picture shown twice is loaded once, and it is kept for the next page. When a file cannot be saved the picture stays in the page
+  private static function files($html){
+    $d='assets/uploads/p';
+    return preg_replace_callback('~data:image/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]{4000,}+)~',function($m)use($d){
+      $f=$d.'/'.sha1($m[2]).'.'.($m[1]==='jpeg'?'jpg':$m[1]);if(is_file(ROOT.'/'.$f))return $f;
+      if(!is_dir(ROOT.'/'.$d)&&!@mkdir(ROOT.'/'.$d,0755,true))return $m[0];
+      $t=ROOT.'/'.$f.'.'.bin2hex(random_bytes(4));$b=base64_decode($m[2],true);
+      if($b===false||@file_put_contents($t,$b)!==strlen($b)||!@rename($t,ROOT.'/'.$f)){@unlink($t);return $m[0];}
+      return $f;},$html)??$html;}
   static function wa($text){$ph=preg_replace('/[^\d]/','',(string)setting('company_phone'));return $ph?'https://wa.me/'.(strlen($ph)===10?setting('default_country_code','91'):'').$ph.'?text='.rawurlencode($text):'';}}

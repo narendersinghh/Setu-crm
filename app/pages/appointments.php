@@ -21,7 +21,7 @@ $end=strtotime('+41 days',$start);
 $rows=DB::all("SELECT a.*,l.name,l.contact_name FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id WHERE a.start_at BETWEEN ? AND ?$au ORDER BY a.start_at",[date('Y-m-d 00:00:00',$start),date('Y-m-d 23:59:59',$end)]);
 $by=[];foreach($rows as $r)$by[substr($r['start_at'],0,10)][]=$r;
 $up=DB::all("SELECT a.*,l.name,l.contact_name,l.phone,l.email FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id WHERE a.status='scheduled' AND a.start_at>=NOW()-INTERVAL 1 HOUR$au ORDER BY a.start_at LIMIT 12");
-$leads=DB::all('SELECT l.id,l.name,l.contact_name FROM leads l WHERE l.is_lead=1'.scope().' ORDER BY COALESCE(l.lead_at,l.created_at) DESC LIMIT 400');
+$leads=DB::all('SELECT l.id,l.name,l.contact_name FROM (SELECT l.id FROM leads l WHERE l.is_lead=1'.scope().' ORDER BY COALESCE(l.lead_at,l.created_at) DESC LIMIT 400) x JOIN leads l ON l.id=x.id ORDER BY COALESCE(l.lead_at,l.created_at) DESC');
 $k=DB::row("SELECT SUM(a.status='scheduled' AND a.start_at>=NOW()) up,SUM(DATE(a.start_at)=CURDATE() AND a.status='scheduled') td,SUM(a.status='completed') dn,SUM(a.status='no_show') ns,SUM(a.booked_by='lead') sb FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id WHERE 1=1$au");
 $pre=(int)($_GET['lead']??0);
 ?>

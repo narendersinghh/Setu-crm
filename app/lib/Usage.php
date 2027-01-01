@@ -103,11 +103,13 @@ final class Usage{
     if(isset(AI::providers()[$k]))return $has('ai_key_'.$k)?($ai===$k?['Active','green']:['Key added','teal']):['Not added','gray'];
     return ['—','gray'];}
   // USD → local currency, refreshed once a day from a free rates API (falls back to the last known or manual rate)
-  static function fx(){
+  static function fx($now=false){
     $cur=strtoupper(setting('currency','INR'));if($cur==='USD')return [1.0,'—',''];
     if(setting('fx_mode','auto')==='manual')return [(float)setting('usd_rate','84'),'manual',''];
     $c=jd(setting('fx_cache'));
-    if(($c['cur']??'')!==$cur||($c['day']??'')!==date('Y-m-d')){
+    // Yesterday's rate is shown at once; today's is fetched after the page was sent (at most every 10 minutes)
+    if(($c['cur']??'')===$cur&&($c['day']??'')!==date('Y-m-d')&&!$now){if(time()-(int)setting('fx_try','0')>600){Settings::set('fx_try',time());after_response(fn()=>self::fx(true));}}
+    elseif(($c['cur']??'')!==$cur||($c['day']??'')!==date('Y-m-d')){
       $r=http_json('https://open.er-api.com/v6/latest/USD',['timeout'=>8]);
       $v=$r['data']['rates'][$cur]??null;
       if($v){$c=['cur'=>$cur,'day'=>date('Y-m-d'),'rate'=>(float)$v,'at'=>date('Y-m-d H:i')];Settings::set('fx_cache',je($c));}

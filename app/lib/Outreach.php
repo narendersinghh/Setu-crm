@@ -143,7 +143,7 @@ final class Outreach{
     if(!$l)return;
     if($l['abort_flag'])throw new Aborted('Stopped by user');
     $limit=(int)setting('daily_limit','60');
-    if($limit&&empty($p['force'])&&(int)DB::val("SELECT COUNT(DISTINCT lead_id) FROM messages WHERE direction='out' AND DATE(created_at)=CURDATE()")>=$limit){
+    if($limit&&empty($p['force'])&&(int)DB::val("SELECT COUNT(DISTINCT lead_id) FROM messages WHERE direction='out' AND created_at>=CURDATE() AND created_at<CURDATE()+INTERVAL 1 DAY")>=$limit){
       // Tomorrow from 10:00, keeping the normal gap between two sends
       $ten=strtotime(date('Y-m-d 10:00:00',strtotime('+1 day')));$last=DB::val("SELECT MAX(run_after) FROM jobs WHERE type='contact' AND status='pending'");
       Queue::push('contact',$lid,$p,date('Y-m-d H:i:s',max($ten,$last&&strtotime($last)>=$ten?strtotime($last)+max(0,(int)setting('send_gap','90')):0)));
