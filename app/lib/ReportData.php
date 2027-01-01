@@ -31,7 +31,7 @@ final class ReportData{
     $add('Reviews',(int)$lead['reviews'],(int)(($m['competitor_avg_reviews']??0)?:$avg('reviews',0)),'number_format');
     if((float)$lead['rating'])$add('Rating',(float)$lead['rating'],(float)(($m['competitor_avg_rating']??0)?:$avg('rating',1)),fn($v)=>nf($v,1).' ★');
     if(isset($m['photos'],$m['competitor_avg_photos']))$add('Photos',(int)$m['photos'],(int)$m['competitor_avg_photos'],fn($v)=>!empty($m['photos_max'])&&$v>=$m['photos_max']?$m['photos_max'].'+':(string)$v);
-    if($t&&array_key_exists('website',$t[0])&&($w=count(array_filter($t,fn($c)=>!empty($c['website'])))))$o[]=['label'=>'Website','you'=>empty($lead['website'])?'No':'Yes','top'=>$w.' of '.count($t),'status'=>empty($lead['website'])?'low':'good'];
+    if($t&&array_key_exists('website',$t[0])&&($w=count(array_filter($t,fn($c)=>!empty($c['website']))))){$dn=!empty($a['website']['meta']['down']);$o[]=['label'=>'Website','you'=>empty($lead['website'])||$dn?'No':'Yes','top'=>$w.' of '.count($t),'status'=>empty($lead['website'])||$dn?'low':'good'];} // an address without a working page is no website
     return $o;}
   // Rows of one section: needs a text in $need; lists inside a row (plan actions) stay lists of texts, anything else unexpected becomes ''
   private static function rows($x,$need,$max){$o=[];foreach(is_array($x)?$x:[] as $r)if(is_array($r)&&is_scalar($r[$need]??null)&&trim((string)$r[$need])!==''){foreach($r as $k=>$v)$r[$k]=is_scalar($v)?trim((string)$v):($k==='actions'&&is_array($v)?self::texts($v,5):'');$o[]=$r;}return array_slice($o,0,$max);}
@@ -55,7 +55,7 @@ final class ReportData{
     $tech=[];foreach(['fail','warn','pass'] as $st)foreach($checks as $c)if($c['status']===$st)$tech[$c['src']][]=['label'=>self::label($c['label']),'status'=>$st,'detail'=>$c['detail'],'say'=>self::say($c),'area'=>self::area($c['cat']??$c['src']),'w'=>$c['w']??1];
     $mk=(array)($d['market']??[]);$jr=(array)($d['journey']??[]);$gap=(array)($d['market_gap']??[]);
     $made=$made?strtotime($made):time();
-    $you=['name'=>$lead['name'],'rating'=>$lead['rating']!==null&&$lead['rating']!==''?(float)$lead['rating']:null,'reviews'=>(int)$lead['reviews'],'position'=>(int)($lead['position']??0)?:null,'website'=>!empty($lead['website']),'you'=>true];
+    $you=['name'=>$lead['name'],'rating'=>$lead['rating']!==null&&$lead['rating']!==''?(float)$lead['rating']:null,'reviews'=>(int)$lead['reviews'],'position'=>(int)($lead['position']??0)?:null,'website'=>!empty($lead['website'])&&empty($a['website']['meta']['down']),'you'=>true];
     return [
       'lead'=>$lead,'name'=>$lead['name'],'category'=>(string)$lead['category'],'city'=>(string)$lead['city'],'address'=>(string)$lead['address'],'website'=>(string)$lead['website'],'keyword'=>(string)($lead['keyword']??''),
       'has_web'=>$hasWeb,'has_map'=>$map,'web_score'=>$ws,'map_score'=>$ms, // scores 0–100 or null
