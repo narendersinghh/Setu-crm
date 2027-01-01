@@ -12,7 +12,7 @@ final class ProposalView{
     $rt=(float)($lead['rating']??0);$rv=(int)($lead['reviews']??0);$ws=$lead['web_score']??null;$ms=$lead['map_score']??null;$why=[];
     // Real facts only: [big value, plain sentence]
     if(empty($lead['website']))$why[]=['No website','We could not find a website for your business. People who want to see your work or prices have nowhere to look.'];
-    elseif(!empty($a['website']['meta']['down']))$why[]=['Not opening','Your website did not open when we checked it. Visitors see an error and leave.'];
+    elseif(!empty($a['website']['meta']['down']))$why[]=!empty($a['website']['meta']['empty'])?['Not built yet','Your web address only shows the standard page of the hosting company.']:['Not opening','Your website did not open when we checked it. Visitors see an error and leave.'];
     elseif($ws!==null&&(int)$ws<80)$why[]=[(int)$ws.' / 100','This is the score of your website in our check. '.((int)$ws<60?'Important things are missing that help visitors contact you.':'The base is there. A few changes can bring more calls.')];
     if($ms!==null&&(int)$ms<80)$why[]=[(int)$ms.' / 100','This is the score of your Google Maps profile in our check. '.((int)$ms<60?'An incomplete profile is shown and chosen less often.':'It is good, and can still be stronger.')];
     if($rt>0&&$rv>0)$why[]=[nf($rt,1).' stars','Based on '.nf($rv).' Google '.($rv===1?'review':'reviews').'. '.($rv<10?'More reviews will help new customers trust you.':($rt>=4?($web?'People like you. A website lets every new customer see that.':'People like you. More customers should see that.'):'Recent good reviews will help new customers trust you.'))];

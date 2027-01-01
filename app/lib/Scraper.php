@@ -6,10 +6,25 @@ final class Scraper{
     if(!preg_match('~^https?://~i',$u))$u='http://'.$u;
     return $u;}
   static function fetch($u){return http(self::norm($u),['timeout'=>25,'max'=>3000000,'public'=>true]);}
+  // Open a business website. Google often lists an address that is dead only with (or without) "www.": then the other one is tried.
+  // 'dead' = the listed address that does not open although the website itself works
+  static function open($u){
+    $r=self::fetch($u);if($r['code']!==0)return $r;
+    $v=preg_replace_callback('~^(https?://)(www\.)?~i',fn($m)=>$m[1].(empty($m[2])?'www.':''),self::norm($u),1);
+    $x=self::fetch($v);if($x['code']<200||$x['code']>=400||$x['body']==='')return $r;
+    // Only a short problem? Then the listed address is fine
+    $r=self::fetch($u);if($r['code']!==0)return $r;
+    return $x+['dead'=>(string)parse_url(self::norm($u),PHP_URL_HOST)];}
+  // The page a hosting company shows before a website is built, or an empty folder
+  static function placeholder($html){
+    if(strlen($html)>40000)return false;
+    $t=preg_match('~<title[^>]*>(.*?)</title>~is',$html,$m)?trim(html_entity_decode(strip_tags($m[1]))):'';$x=trim(preg_replace('/\s+/',' ',strip_tags(preg_replace('~<(script|style)[^>]*>.*?</\1>~is',' ',$html))));
+    return (bool)preg_match('~^(Index of /|Welcome to nginx|Apache2? .*Default Page|Test Page for |Site is created successfully|IIS Windows Server|Default Web Site Page|Domain Default page|Plesk .*default)~i',$t)
+      ||(strlen($x)<3000&&preg_match('~the site is created successfully|This is the default index\.html|You Are All Set to Go! All you have to do now is upload|^It works!$|there is no website configured at this address~i',$x));}
   // Find phones, emails and social links on a website (home + contact page)
   static function contacts($site){
     $res=['phones'=>[],'emails'=>[],'socials'=>[],'whatsapp'=>''];
-    $r=self::fetch($site);
+    $r=self::open($site);
     if($r['code']<200||$r['code']>=400||$r['body']==='')return $res;
     $pages=[$r['body']];
     if(preg_match_all('~<a\b[^>]*href=["\']([^"\']*(?:contact|reach|about)[^"\']*)["\']~i',$r['body'],$m)){

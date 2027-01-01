@@ -15,15 +15,19 @@ final class Auditor{
     $P=fn($pct,$m)=>$progress?$progress($pct,$m):null;
     $ch=[];$m=[];
     $P(5,'Opening the website');
-    $r=Scraper::fetch($site);
+    $r=Scraper::open($site);
     // Bot protection (Cloudflare and others): the site works for visitors, we just cannot read it
     if(in_array($r['code'],[401,403,429],true)){
       self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');
       return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$r['url'],'blocked'=>true],'cats'=>[]];}
     if($r['error']||$r['code']>=400||$r['code']===0){
-      self::c($ch,'Website is reachable','fail','The website could not be opened ('.($r['error']?:'HTTP '.$r['code']).'). Visitors and Google see an error page.',5,'Technical');
+      self::c($ch,'Website is reachable','fail','The website could not be opened ('.($r['code']?'HTTP '.$r['code']:(strpos((string)$r['error'],'Blocked:')===0||stripos((string)$r['error'],'resolve')!==false?'the address does not exist':$r['error'])).'). Visitors and Google see an error page.',5,'Technical');
       return ['score'=>0,'checks'=>$ch,'meta'=>['url'=>$site,'down'=>true],'cats'=>['Technical'=>0]];}
+    if(Scraper::placeholder($r['body'])){
+      self::c($ch,'Website is reachable','fail','The address opens, but there is no website yet: visitors only see the standard page of the hosting company.',5,'Technical');
+      return ['score'=>0,'checks'=>$ch,'meta'=>['url'=>$r['url'],'down'=>true,'empty'=>true],'cats'=>['Technical'=>0]];}
     $h=$r['body'];$final=$r['url'];
+    if(!empty($r['dead'])){$m['dead']=$r['dead'];self::c($ch,'Website link on Google','fail','The link on the Google profile ('.$r['dead'].') does not open. The website itself works at '.parse_url($final,PHP_URL_HOST).', so people who click on Google see an error.',5,'Technical');}
     $host=parse_url($final,PHP_URL_HOST);$root=parse_url($final,PHP_URL_SCHEME).'://'.$host;
     $m['url']=$final;$m['load_time']=round($r['time'],2);$m['ttfb']=round($r['ttfb'],2);$m['size_kb']=round($r['size']/1024);
     $dom=new DOMDocument();libxml_use_internal_errors(true);$dom->loadHTML('<?xml encoding="utf-8"?>'.$h);libxml_clear_errors();

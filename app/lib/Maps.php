@@ -10,12 +10,21 @@ final class Maps{
   // · Place Details for ONE business with the same fields = 1 "Place Details Enterprise" request
   const F='id,displayName,formattedAddress,addressComponents,nationalPhoneNumber,internationalPhoneNumber,websiteUri,rating,userRatingCount,googleMapsUri,primaryTypeDisplayName,types,regularOpeningHours.weekdayDescriptions,businessStatus,location,photos.name';
   static function atmo(){return setting('maps_atmosphere','0')==='1';}
+  // Free requests left this month for a billable request; null = no limit wanted. Google counts months in Pacific time
+  static function left($sku){
+    if(setting('maps_free_only','1')!=='1')return null;
+    $free=(int)(Usage::prices()[$sku]['free']??0);$from=(new DateTime('now',new DateTimeZone('America/Los_Angeles')))->format('Y-m-01');
+    return max(0,(int)floor($free*.95)-(int)DB::val('SELECT COALESCE(SUM(calls),0) FROM api_usage WHERE service=? AND day>=?',[$sku,$from]));}
+  // Stops before Google starts to charge (5% early, because other programs may use the same Google account)
+  static function guard($sku){
+    if(self::left($sku)===0)throw new Exception('Free Google limit reached for this month, so Setu stopped before Google charges you. Searches work again on the 1st. You can change this under Settings → Connections → Google Maps → “Never pay Google”.');}
   // Usage service key = billing SKU of a full request
   static function sku($details=false){return 'google_places'.($details?'_details':'').(self::atmo()?'_atmo':'');}
   static function fields($prefix='places.'){return implode(',',array_map(fn($f)=>$prefix.$f,explode(',',self::F.(self::atmo()?',editorialSummary':''))));}
   static function key(){$key=setting('google_api_key');if(!$key)throw new Exception('Google Places API key missing. Add it in Settings → Connections → Google Maps.');return $key;}
   static function body($q,$next){$b=['textQuery'=>$q,'pageSize'=>20,'languageCode'=>setting('maps_language','en'),'regionCode'=>setting('maps_region','in')];if($next)$b['pageToken']=$next;return $b;}
   static function places($q,$next){
+    self::guard(self::sku());
     $r=http_json('https://places.googleapis.com/v1/places:searchText',['json'=>self::body($q,$next),'headers'=>['X-Goog-Api-Key: '.self::key(),'X-Goog-FieldMask: '.self::fields().',nextPageToken'],'timeout'=>40]);
     Usage::log(self::sku(),'text_search',1,0,0,null,$r['code']!==200);
     if($r['code']!==200)throw new Exception(self::gerr($r));
@@ -28,6 +37,7 @@ final class Maps{
     return ['ids'=>array_column($r['data']['places']??[],'id'),'next'=>$r['data']['nextPageToken']??null];}
   // Full data for one business (1 Place Details request)
   static function details($id){
+    self::guard(self::sku(true));
     $r=http_json('https://places.googleapis.com/v1/places/'.rawurlencode($id).'?'.http_build_query(['languageCode'=>setting('maps_language','en'),'regionCode'=>setting('maps_region','in')]),['headers'=>['X-Goog-Api-Key: '.self::key(),'X-Goog-FieldMask: '.self::fields('')],'timeout'=>30]);
     Usage::log(self::sku(true),'place_details',1,0,0,null,$r['code']!==200);
     if($r['code']!==200)throw new Exception(self::gerr($r));
@@ -55,6 +65,7 @@ final class Maps{
     if(!$key)return ['✕ No Google API key saved in Settings → Connections → Google Maps.'];
     $out[]='Key in use: '.substr($key,0,6).'…'.substr($key,-4).' ('.strlen($key).' chars'.(preg_match('/\s/',$key)?', CONTAINS SPACES – re-paste it':'').')';
     foreach([['Basic search (IDs only – free)','places.id','google_places_ids'],['Full search (name, phone, website, rating… – 1 billable request)','places.id,places.displayName,places.nationalPhoneNumber,places.websiteUri,places.rating','google_places']] as [$label,$mask,$svc]){
+      if($svc!=='google_places_ids'&&self::left($svc)===0){$out[]='✓ '.$label.': skipped, the free Google limit of this month is used up';break;}
       $r=http_json('https://places.googleapis.com/v1/places:searchText',['json'=>['textQuery'=>'cafe in '.$city,'pageSize'=>3],'headers'=>['X-Goog-Api-Key: '.$key,'X-Goog-FieldMask: '.$mask],'timeout'=>30]);Usage::log($svc,'test',1,0,0,null,$r['code']!==200);
       $out[]=($r['code']===200?'✓ ':'✕ ').$label.': '.($r['code']===200?count($r['data']['places']??[]).' results':self::gerr($r));
       if($r['code']!==200)break;}

@@ -301,19 +301,20 @@ final class Mcp{
     return ['business_id'=>(int)$l['id'],'business'=>$l['name'],'needs'=>$k==='website'?'a website (it has none, or it does not open)':'website improvement and marketing','suggested'=>$m['p']?['id'=>(int)$m['p']['id'],'name'=>$m['p']['name'],'headline'=>$m['p']['headline'],'why'=>$m['why'],'link'=>Proposal::link($l,$m['p']),'price'=>self::pays($l,$m['p'])]:null,'current'=>self::prop($l),'other_options'=>array_values(array_map(fn($p)=>['id'=>(int)$p['id'],'name'=>$p['name'],'industry'=>$p['industry']],array_filter(Proposal::all($k),fn($p)=>$p['id']!=($m['p']['id']??0))))];}
   private static function t_get_pipeline($a){
     if(isset($a['search_id'])){$c=self::search($a['search_id']);return ['search_id'=>(int)$c['id'],'keyword'=>$c['keyword'],'location'=>$c['location']]+self::counts('l.campaign_id=?',[$c['id']]);}
-    return ['searches'=>(int)DB::val('SELECT COUNT(*) FROM campaigns')]+self::counts("l.source='maps'",[]);}
+    return ['searches'=>(int)DB::val('SELECT COUNT(*) FROM campaigns'),'free_google_requests_left_this_month'=>setting('maps_source','places')==='places'?Maps::left(Maps::sku()):null]+self::counts("l.source='maps'",[]);}
 
   // ---------- Create ----------
   private static function t_search_maps($a){
     $src=setting('maps_source','places');$kw=$a['keyword'];$loc=$a['location']??'';$n=$a['limit']??20;
     if(setting($src==='serpapi'?'serpapi_key':'google_api_key')==='')throw new Exception('No Google Maps key is saved in Setu. The user must add one under Settings → Connections → Google Maps.');
+    if($src==='places')Maps::guard(Maps::sku());
     // The same search asked twice (AI retry) must not cost twice
     if($d=DB::row("SELECT id FROM campaigns WHERE keyword=? AND location=? AND status='searching' AND created_at>NOW()-INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1",[$kw,$loc]))return ['search_id'=>(int)$d['id'],'status'=>'searching','message'=>'This search is already running.','next'=>'Call get_search with this search_id every 10-15 seconds.'];
     $was=DB::val('SELECT MAX(created_at) FROM campaigns WHERE keyword=? AND location=?',[$kw,$loc]);
     $lim=$src==='places'?min($n,60):$n;
     $id=DB::insert('campaigns',['keyword'=>$kw,'location'=>$loc,'limit_n'=>$lim,'source'=>$src]);
     Queue::push('search',$id);
-    return ['search_id'=>$id,'status'=>'searching','requested'=>$lim,'message'=>'Search started for "'.$kw.'"'.($loc!==''?' in '.$loc:'').'.'.($lim<$n?' Google Places gives at most 60 results per search.':'').($was&&setting('maps_skip_existing','1')==='1'?' This was searched before ('.ago($was).'); businesses already in Setu are skipped and only new ones are added.':''),'next'=>'Call get_search with this search_id every 10-15 seconds until status is "ready".'];}
+    return ['search_id'=>$id,'status'=>'searching','requested'=>$lim,'free_google_requests_left'=>$src==='places'?Maps::left(Maps::sku()):null,'message'=>'Search started for "'.$kw.'"'.($loc!==''?' in '.$loc:'').'.'.($lim<$n?' Google Places gives at most 60 results per search.':'').($was&&setting('maps_skip_existing','1')==='1'?' This was searched before ('.ago($was).'); businesses already in Setu are skipped and only new ones are added.':''),'next'=>'Call get_search with this search_id every 10-15 seconds until status is "ready".'];}
   private static function t_audit_business($a){
     [$ids,$miss]=self::ids($a['business_ids']);[$in,$v]=DB::in($ids);$go=$has=$busy=[];
     if(setting('ai_key_'.setting('ai_provider','anthropic'))==='')throw new Exception('No AI key is saved in Setu (Settings → Connections → AI), so Setu cannot write reports. You can write them yourself with get_audit_data and save_report.');
