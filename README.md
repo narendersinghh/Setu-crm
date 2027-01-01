@@ -8,9 +8,16 @@ Built for **shared hosting** (cPanel / Hostinger / any PHP host): plain PHP 8 + 
 **Prospecting**
 - **Map Scraper** – keyword + location, top 10/20/30/40/50/100 or any number (Google Places API up to 60, SerpAPI 100+). Missing phone numbers and emails are found on each website. Businesses already in your data are never added twice: repeat a search and only new businesses are added.
 - **Google Places billing** – Google charges per *request*, not per business or per field. 1 Text Search request = 1 page of up to 20 businesses (20 dentists = 1 request, 60 = 3), billed at the highest SKU of the fields asked for: phone/website/rating/hours = *Text Search Enterprise* ($35 / 1,000 after 1,000 free a month). Asking only for place IDs is free and unlimited – Setu uses that first to skip businesses you already have. When just one new business is left on a page Setu fetches it with 1 *Place Details* request ($20 / 1,000) instead. Business descriptions (editorial summary) move requests to the *Enterprise + Atmosphere* SKU and are off by default.
-- **Scraped Data** – all scraped businesses, kept separate from your CRM. Bulk *Initiate Process*, *Send outreach*, *Move to Leads*, *Abort*.
+- **Scraped Data** – all scraped businesses, kept separate from your CRM. Bulk *Create audit report*, *Send pitch*, *Move to Leads*, *Abort*.
+- **Guided steps** – every search shows how many businesses have no website (send a website proposal), have one (create audit reports) and are ready to send.
+- **Proposals** – a library of ready website proposals for 13 industries and 4 marketing offers; edit them, add your own, upload a PDF or let the AI write one. Setu suggests the best match from the business category, search keyword and scores. Businesses get a personal web page and PDF.
+- **Industries** – created automatically from the Google category of every business found, or added by you before a search. Each has its own proposals; the AI can write them one by one, for all at once, or automatically for new industries.
+- **AI proposals** – your connected AI writes the proposal for an industry or a single business; Setu designs it with your logo, colours and fonts from Settings → Brand.
+- **Send pitch** – for one business or a list: audit, proposal or both; which proposal; which report design; WhatsApp and / or email; own message, with a live preview. Without a WhatsApp API the messages wait in **WhatsApp to send**.
+- **Report designs** – Classic slides, Magazine, Scorecard, Simple & friendly. Set a default, choose per list, or change it later on the lead page.
+- **Connect AI tools (MCP)** – Settings → Prospecting → Connect AI tools: Claude, ChatGPT, Cursor and others can search Maps, create audits and prepare pitches with a key you control.
 - **Deep audit** – ~45 website checks in 8 areas (technical, performance, on-page SEO, content, conversion, local SEO, trust, social: SSL expiry, redirects, broken links, inner-page crawl, image weight, render-blocking files, schema, NAP consistency, domain age, optional PageSpeed/Core Web Vitals) plus a Google Maps audit benchmarked against competitors.
-- **Premium AI reports** – 15+ page branded PDF: cover, health-score gauges, score-by-area bars, top priorities, competitor review/rating charts, AI-written deep-dive (optionally web-researched by Claude), revenue opportunity with ROI chart, 90-day plan, quick wins, about-us and CTA. Built-in illustrations in your brand colours, or **upload your own doodles/cartoons per section and per prompt**.
+- **Premium AI reports** – branded web page and PDF in plain language: what holds the business back, Google Maps and website opportunities, competitors, market gap with search phrases, marketing ideas, price against new customers needed, 90-day plan, quick wins and sources. Technical checks stay in one compact section. Built-in illustrations in your brand colours, or **upload your own doodles/cartoons per section and per prompt**.
 - **Fast bulk reports** – with any AI provider a parallel engine writes several reports at once (default 5), streaming each with live progress and saving each the moment it is done; rate limits are retried automatically. Optional 'Cheapest' mode sends a Claude run as one Message Batch (50% off). Market research is shared per business type & city.
 - **Live progress & abort** – every audit/report shows its % and current step; stop one item or everything from the **Activity** panel. Stuck steps time out with a clear error.
 - **Outreach** – email with the PDF attached; WhatsApp Cloud API uploads the PDF as a real attachment (no link). Manual mode shares the PDF straight into WhatsApp on mobile.
@@ -72,6 +79,7 @@ Installed sites show a **New** badge on Updates and can update with one click. F
 index.php        app entry (routes ?r=page)      install.php  installer
 cron.php         background queue + replies       report.php   public PDF link (tracked)
 track.php        email open pixel                 webhook.php  WhatsApp Cloud API webhook
+mcp.php          MCP server for AI tools          proposal.php public proposal of a business
 hook.php         lead capture (forms/Meta/Google) callhook.php AI voice call results
 book.php         public booking page
 app/lib          DB, Settings, Maps, Scraper, Auditor, AI, Report, Charts, Illus, Mailer, WhatsApp, Queue, Outreach,

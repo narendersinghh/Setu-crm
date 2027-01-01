@@ -6,9 +6,10 @@ $cli=PHP_SAPI==='cli';
 $chain=!$cli&&isset($_GET['chain']);
 if(!$cli){
   session_write_close();
-  if(!hash_equals(setting('cron_key'),(string)($_GET['key']??''))){http_response_code(403);exit('Forbidden');}
+  if(setting('cron_key')===''||!hash_equals(setting('cron_key'),(string)($_GET['key']??''))){http_response_code(403);exit('Forbidden');}
   if($chain)Cron::detach();}
 if($cli)Settings::set('cron_cli_last',time());
+Migrator::auto();
 // Several workers can run side by side (Settings → Background scheduler → Parallel workers): slot 0 is the main
 // scheduler; extra slots only work through due jobs (e.g. several AI reports at once) and then exit
 $fp=null;$slot=-1;

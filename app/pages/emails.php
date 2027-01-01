@@ -1,8 +1,8 @@
 <?php
 // Emails: every email to and from leads in one place – conversations per lead, replies pulled from the inbox, answer from here
-$title='Emails';$subtitle='Every email with your leads – read replies and answer without leaving Setu';
+$title='Emails';$subtitle='Read and answer your leads';
 $vis=(can('prospecting')&&mod('prospecting')?'':' AND l.is_lead=1').scope();
-$lid=(int)($_GET['lead']??$_POST['lead']??0);
+$lid=(int)($_POST['lead']??$_GET['lead']??0);
 $lead=$lid?DB::row("SELECT l.* FROM leads l WHERE l.id=?$vis",[$lid]):null;
 if(is_post()){
   $a=$_POST['a']??'';

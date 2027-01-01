@@ -50,10 +50,16 @@ final class Parallel{
     $pv=setting('ai_provider','anthropic');$model=AI::model($pv);$key=setting('ai_key_'.$pv);
     @set_time_limit(900);@ignore_user_abort(true);
     // Requests left "running" by a worker that was stopped go back into the queue
+    DB::q("UPDATE job_steps s JOIN ai_batch b ON b.step_id=s.id SET s.status='err',s.detail='The server stopped this step' WHERE b.mode='parallel' AND b.status='running' AND b.started_at<NOW()-INTERVAL 7 MINUTE AND s.status='run'");
     DB::q("UPDATE ai_batch SET status='queued',claim=NULL WHERE mode='parallel' AND status='running' AND started_at<NOW()-INTERVAL 7 MINUTE");
-    if(!$key||!$model){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'No API key or model set in AI Connection.');return;}
+    // (a request that was cut off three times is written on its own instead of being sent and paid again and again)
+    foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued' AND attempts>=3 AND claim IS NULL") as $it)self::giveUp($it,'The server stopped the parallel engine several times.');
+    $bad=!$key||!$model||$pv==='custom'&&!preg_match('~^https?://~i',setting('ai_custom_url'));
+    if($bad){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'No API key, model or custom base URL set in AI Connection.');return;}
     $mh=curl_multi_init();$act=[];$t0=time();$budget=150;$beat=0;$n=self::slots();
-    $start=function()use(&$act,$mh,$pv,$model,$key){
+    $start=function()use(&$act,$mh,$pv,$model,$key,$n){
+      // The limit counts all workers together, not each one
+      if((int)DB::val("SELECT COUNT(*) FROM ai_batch WHERE mode='parallel' AND status='running'")>=$n)return false;
       $c=token(8);
       if(!DB::q("UPDATE ai_batch SET status='running',claim=?,started_at=NOW(),attempts=attempts+1 WHERE mode='parallel' AND status='queued' AND (next_at IS NULL OR next_at<=NOW()) ORDER BY id LIMIT 1",[$c])->rowCount())return false;
       $it=DB::row('SELECT * FROM ai_batch WHERE claim=?',[$c]);
@@ -84,7 +90,7 @@ final class Parallel{
       // Every 4 seconds: live progress, keep the job alive, stop requests the user aborted
       if(microtime(true)-$beat>=4){$beat=microtime(true);
         foreach($act as $k=>[$ch,$it,$st,$sid]){
-          if(DB::val('SELECT status FROM ai_batch WHERE id=?',[$it['id']])==='cancelled'){curl_multi_remove_handle($mh,$ch);curl_close($ch);unset($act[$k]);DB::update('job_steps',['status'=>'err','detail'=>'Stopped by user','ms'=>(int)((microtime(true)-$st->t0)*1000)],'id=?',[$sid]);continue;}
+          if(DB::val('SELECT status FROM ai_batch WHERE id=?',[$it['id']])!=='running'){curl_multi_remove_handle($mh,$ch);curl_close($ch);unset($act[$k]);DB::update('job_steps',['status'=>'err','detail'=>'Stopped by user','ms'=>(int)((microtime(true)-$st->t0)*1000)],'id=?',[$sid]);continue;}
           $w=(int)round(mb_strlen($st->text)/6);$s=(int)(microtime(true)-$st->t0);$el=$s<60?$s.'s':floor($s/60).'m '.($s%60).'s';
           DB::update('leads',['progress'=>min(84,72+(int)($w/90)),'progress_msg'=>'AI is writing the report · '.number_format($w).' words · '.$el],'id=?',[$it['lead_id']]);
           DB::update('job_steps',['detail'=>($w?number_format($w).' words written so far':'Waiting for the first words').' · '.$el],'id=?',[$sid]);}
@@ -92,11 +98,13 @@ final class Parallel{
         $fill();}}
     curl_multi_close($mh);
     // More waiting (or waiting for a retry slot): run again
-    if(($nx=DB::val("SELECT MIN(COALESCE(next_at,NOW())) FROM ai_batch WHERE mode='parallel' AND status='queued'"))&&!DB::val("SELECT id FROM jobs WHERE type='aipar' AND status='pending'"))Queue::push('aipar',0,[],max(date('Y-m-d H:i:s'),$nx));}
+    if(($nx=DB::val("SELECT MIN(IF(status='running',started_at+INTERVAL 7 MINUTE,COALESCE(next_at,NOW()))) FROM ai_batch WHERE mode='parallel' AND status IN ('queued','running')"))&&!DB::val("SELECT id FROM jobs WHERE type='aipar' AND status='pending'"))Queue::push('aipar',0,[],max(date('Y-m-d H:i:s',time()+(DB::val("SELECT id FROM ai_batch WHERE mode='parallel' AND status='running' LIMIT 1")?10:0)),$nx));}
   private static function finish($it,$st,$sid,$code,$cerr,$pv,$model){
     $ms=(int)((microtime(true)-$st->t0)*1000);
     $ok=$code===200&&$cerr===''&&$st->err===''&&trim($st->text)!==''&&$st->stop!=='refusal';
     $cost=Usage::log($pv,'report',1,$st->in,$st->out,$model,!$ok);
+    // Aborted while the answer was arriving: do not save it
+    if(DB::val('SELECT status FROM ai_batch WHERE id=?',[$it['id']])!=='running'){DB::update('job_steps',['status'=>'err','ms'=>$ms,'detail'=>'Stopped by user','cost'=>round($cost,5)],'id=?',[$sid]);return;}
     if($ok){
       DB::update('ai_batch',['status'=>'done','result'=>$st->text,'tokens_in'=>$st->in,'tokens_out'=>$st->out],'id=?',[$it['id']]);
       DB::update('job_steps',['status'=>'ok','ms'=>$ms,'tokens_in'=>$st->in,'tokens_out'=>$st->out,'cost'=>round($cost,5),'detail'=>'Written in '.round($ms/1000).'s · '.number_format(mb_strlen($st->text)).' characters'],'id=?',[$sid]);

@@ -1,5 +1,5 @@
 <?php
-$title='Templates & Design';$subtitle='AI report prompts, messages and the look of your PDF reports';
+$title='Templates & Design';$subtitle='Messages, AI prompts and report look';
 $types=Seed::types();
 $t=$_GET['t']??'report_website';
 if($t!=='design'&&!isset($types[$t]))$t='report_website';
@@ -26,10 +26,12 @@ if(is_post()){
       $ext=strtolower(pathinfo($nm,PATHINFO_EXTENSION));
       if(!in_array($ext,['png','jpg','jpeg','webp','svg'],true))continue;
       if($ext==='svg'&&preg_match('~<script|\bon\w+\s*=|javascript:|<foreignObject|<iframe|<embed|<object|<!ENTITY|<use[^>]+href=["\']?(?!#)~i',file_get_contents($files['tmp_name'][$i])))continue;
+      if($ext!=='svg'&&!@getimagesize($files['tmp_name'][$i]))continue;
       $dst='assets/uploads/doodles/'.token(6).'.'.$ext;
       move_uploaded_file($files['tmp_name'][$i],ROOT.'/'.$dst);
       DB::insert('assets',['name'=>mb_substr(trim($_POST['name']??'')?:pathinfo($nm,PATHINFO_FILENAME),0,150),'file'=>$dst,'placement'=>isset(Report::PLACES[$_POST['placement']??''])?$_POST['placement']:'any','prompt_id'=>(int)($_POST['prompt_id']??0)?:null]);$n++;}
-    flash($n.' illustration(s) uploaded.');back(url('templates',['t'=>'design']));}
+    if(!$n)throw new Exception('Nothing was uploaded: use PNG, JPG, WebP or a plain SVG, not larger than '.ini_get('upload_max_filesize').'.');
+    flash($n.' illustration(s) uploaded.'.($n<count($files['name'])?' '.(count($files['name'])-$n).' file(s) were skipped (type, size or unsafe SVG).':''));back(url('templates',['t'=>'design']));}
   if($a==='delart'){$as=DB::row('SELECT * FROM assets WHERE id=?',[$id]);if($as){if(!DB::val('SELECT COUNT(*) FROM assets WHERE file=? AND id<>?',[$as['file'],$id]))@unlink(ROOT.'/'.$as['file']);DB::q('DELETE FROM assets WHERE id=?',[$id]);}flash('Illustration removed.');back(url('templates',['t'=>'design']));}
   if($a==='preview'){
     // Re-render the latest report (or sample content) with the current design – no AI cost

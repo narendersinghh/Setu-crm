@@ -69,15 +69,18 @@ final class Voice{
   static function webhook($call,$d){
     $status=strtolower((string)(self::find($d,['call_status','status','disconnection_reason','endedReason','end_reason','outcome'])??'completed'));
     $type=strtolower((string)(self::find($d,['type','event'])??''));
-    if(in_array($type,['status-update','speech-update','transcript','conversation-update','call_started','call.started'],true)&&!self::find($d,['transcript','concatenated_transcript','summary']))return;
+    if(in_array($type,['status-update','speech-update','transcript','conversation-update','call_started','call.started'],true))return;
     $dur=self::find($d,['duration','durationSeconds','duration_seconds','call_length','call_duration']);
     if($dur!==null&&($d['call_length']??null)!==null)$dur=round((float)$d['call_length']*60);
+    if($dur===null&&($ms=self::find($d,['duration_ms','durationMs']))!==null)$dur=round((float)$ms/1000);
     $tr=self::find($d,['concatenated_transcript','transcript','transcript_text']);
     $sum=self::find($d,['summary','call_summary','analysis_summary']);
     $rec=self::find($d,['recording_url','recordingUrl','recording','stereoRecordingUrl']);
     $u=['status'=>mb_substr($status,0,20),'duration'=>$dur!==null?(int)$dur:null,'transcript'=>$tr?mb_substr((string)$tr,0,60000):null,'summary'=>$sum?mb_substr((string)$sum,0,4000):null,'recording'=>$rec?mb_substr((string)$rec,0,490):''];
     DB::update('calls',array_filter($u,fn($v)=>$v!==null&&$v!==''),'id=?',[$call['id']]);
     if($dur&&!$call['duration'])Usage::log('voice_'.$call['provider'],'minutes',0,(int)$dur);
+    // Providers report a call several times (ended, then analysed): later reports only add details
+    if(!in_array($call['status'],['queued','calling'],true))return;
     event($call['lead_id'],'call','AI call '.$status.($dur?' · '.gmdate('i:s',(int)$dur):'').($sum?': '.mb_strimwidth((string)$sum,0,400,'…'):''),'call');
     if($tr&&preg_match('/\b(yes|sure|ok|okay|haan|ha|ji)\b.*\b(meeting|call|appointment|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)\b/i',(string)$tr.' '.$sum))CRM::addTag($call['lead_id'],'call-interested');
     Automation::fire('call_completed',$call['lead_id']);}}

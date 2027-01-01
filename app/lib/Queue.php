@@ -1,20 +1,23 @@
 <?php
 final class Queue{
+  const AUDIT_ONLY=true;
   const LEAD_JOBS="'enrich','audit','report','contact'";
   static function push($type,$ref,$payload=[],$at=null){
     return DB::insert('jobs',['type'=>$type,'ref_id'=>(int)$ref,'payload'=>je($payload),'run_after'=>$at?:date('Y-m-d H:i:s')]);}
   static function due(){return (int)DB::val("SELECT COUNT(*) FROM jobs WHERE status='pending' AND run_after<=NOW()");}
-  static function dueLong(){return (int)DB::val("SELECT COUNT(*) FROM jobs WHERE status='pending' AND run_after<=NOW() AND type IN ('audit','report','prices','aipar')");}
+  static function dueLong(){return (int)DB::val("SELECT COUNT(*) FROM jobs WHERE status='pending' AND run_after<=NOW() AND type IN ('audit','report','prices','aipar','proposal')");}
   // Progress shown on the lead row and in the activity panel
   static function progress($lid,$pct,$msg){
     // (the AI call itself is logged as its own step with tokens and cost)
     if(Trace::$lead===(int)$lid&&$msg!==Trace::$msg&&strncmp($msg,'AI is ',6))Trace::step($msg);
     DB::update('leads',['progress'=>max(0,min(100,(int)$pct)),'progress_msg'=>mb_substr($msg,0,180)],'id=?',[$lid]);
-    if((int)DB::val('SELECT abort_flag FROM leads WHERE id=?',[$lid]))throw new Aborted('Stopped by user');}
+    if((int)DB::val('SELECT abort_flag FROM leads WHERE id=?',[$lid])||self::cancelled(Trace::$lead===(int)$lid?Trace::$job:0))throw new Aborted('Stopped by user');}
+  // True when this job was stopped (also when the lead was started again in the meantime)
+  static function cancelled($job){return $job&&DB::val('SELECT status FROM jobs WHERE id=?',[$job])==='cancelled';}
   // Stop everything for these leads: pending jobs are cancelled, a running job stops at its next step
   static function abort($ids){
     [$in,$v]=DB::in($ids);if(!$v)return 0;
-    DB::q("UPDATE ai_batch SET status='cancelled' WHERE status IN ('queued','sent') AND lead_id IN ($in)",$v);
+    DB::q("UPDATE ai_batch SET status='cancelled' WHERE status IN ('queued','sent','running') AND lead_id IN ($in)",$v);
     DB::q("UPDATE jobs SET status='cancelled',error='Stopped by user' WHERE status='pending' AND type IN (".self::LEAD_JOBS.") AND ref_id IN ($in)",$v);
     DB::q("UPDATE jobs SET status='cancelled',error='Stopped by user' WHERE status='running' AND type IN (".self::LEAD_JOBS.") AND ref_id IN ($in)",$v);
     $n=0;
@@ -29,7 +32,7 @@ final class Queue{
     if($j['type']==='audit')return 'Audit started'.$a;
     if($j['type']==='contact')return 'Sending the report'.$a;
     return ['research'=>'Report · step 1 of 3: market research','write'=>'Report · step 2 of 3: AI writes the report','save'=>'Report · step 2 of 3: saving the AI answer','pdf'=>'Report · step 3 of 3: PDF design'][$p['phase']??'research'].$a;}
-  const LONG=['audit','report','prices','aipar'];
+  const LONG=['audit','report','prices','aipar','proposal'];
   // $quick=true: only short jobs (searches, contact scans, sends, automations) – used by the browser poll,
   // so slow AI steps always run in the detached background worker where web-server time limits do not apply
   static function work($budget=null,$quick=false){
@@ -39,14 +42,17 @@ final class Queue{
     $t0=microtime(true);$n=0;
     self::reapStuck();
     while(microtime(true)-$t0<$budget){
-      $j=DB::row("SELECT * FROM jobs WHERE status='pending' AND run_after<=NOW()".($quick?" AND type NOT IN ('audit','report','prices','aipar')":'')." ORDER BY FIELD(type,'search','enrich','auto','audit','report','contact','prices','batch','aipar'),id LIMIT 1");
+      $j=DB::row("SELECT * FROM jobs WHERE status='pending' AND run_after<=NOW()".($quick?" AND type NOT IN ('audit','report','prices','aipar','proposal')":'')." ORDER BY FIELD(type,'search','enrich','auto','proposal','audit','report','contact','prices','batch','aipar'),id LIMIT 1");
       if(!$j)break;
       if(!DB::q("UPDATE jobs SET status='running',locked_at=NOW(),attempts=attempts+1 WHERE id=? AND status='pending'",[$j['id']])->rowCount())continue;
       $tr=in_array($j['type'],['audit','report','contact'],true);
       if($tr)Trace::begin($j['ref_id'],$j['id'],self::title($j));
       try{self::handle($j);DB::q("UPDATE jobs SET status='done',error=NULL WHERE id=? AND status='running'",[$j['id']]);if($tr)Trace::end();}
-      catch(Defer $e){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,attempts=GREATEST(attempts-1,0),run_after=NOW()+INTERVAL ? SECOND WHERE id=?",[max(5,(int)$e->getCode()),$j['id']]);if($tr)Trace::end('ok',$e->getMessage().' – trying again in '.max(5,(int)$e->getCode()).'s');}
-      catch(Aborted $e){DB::q("UPDATE jobs SET status='cancelled',error=? WHERE id=?",[$e->getMessage(),$j['id']]);if($tr){Trace::step('Stopped by user','step');Trace::end('err','The process was aborted.');}}
+      catch(Defer $e){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,attempts=GREATEST(attempts-1,0),run_after=NOW()+INTERVAL ? SECOND WHERE id=? AND status='running'",[max(5,(int)$e->getCode()),$j['id']]);if($tr)Trace::end('ok',$e->getMessage().' – trying again in '.max(5,(int)$e->getCode()).'s');}
+      catch(Aborted $e){DB::q("UPDATE jobs SET status='cancelled',error=? WHERE id=?",[$e->getMessage(),$j['id']]);
+        // Stopped between two steps: the lead must not stay on "Auditing" or "Writing report"
+        if($tr)DB::q("UPDATE leads l SET stage=IF(EXISTS(SELECT 1 FROM reports r WHERE r.lead_id=l.id),'report_ready','new'),progress=0,progress_msg='Stopped' WHERE id=? AND abort_flag=1 AND stage IN ('queued','auditing','reporting','contacting')",[$j['ref_id']]);
+        if($tr){Trace::step('Stopped by user','step');Trace::end('err','The process was aborted.');}}
       catch(Throwable $e){if($tr){Trace::close('err',$e->getMessage());Trace::step(((int)$j['attempts']<2&&!in_array($j['type'],['search','auto'],true)?'Error – will retry in 1 minute':'Failed').': '.mb_strimwidth($e->getMessage(),0,140,'…'),'step');Trace::end('err',$e->getMessage());}self::fail($j,$e);}
       $n++;}
     return $n;}
@@ -56,20 +62,24 @@ final class Queue{
     foreach(DB::all("SELECT * FROM jobs WHERE status='running' AND locked_at<NOW()-INTERVAL IF(type IN ('report','aipar'),GREATEST(?,8),?) MINUTE",[$min,$min]) as $j){
       $msg='Timed out – the server stopped this step after '.$min.' min (often a slow AI model or a host time limit).';
       if(in_array($j['type'],['audit','report','contact'],true)){DB::q("UPDATE job_steps SET status='err',detail=? WHERE job_id=? AND status='run'",['The server stopped this step (time limit or crash).',$j['id']]);DB::insert('job_steps',['lead_id'=>$j['ref_id'],'job_id'=>$j['id'],'kind'=>'step','step'=>mb_substr($msg,0,190),'status'=>'err']);}
-      if($j['attempts']<2&&!in_array($j['type'],['search','prices','aipar'],true)){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,error=? WHERE id=?",[$msg.' Retrying…',$j['id']]);continue;}
+      if($j['attempts']<2&&!in_array($j['type'],['search','prices','aipar','proposal'],true)){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,error=? WHERE id=?",[$msg.' Retrying…',$j['id']]);continue;}
       self::fail($j,new Exception($msg.' Try again, or choose a faster AI model in AI Connection.'),true);}}
   private static function fail($j,$e,$final=false){
     $msg=$e->getMessage();
+    if(self::cancelled($j['id']))return;
     logmsg("Job {$j['id']} {$j['type']}#{$j['ref_id']}: $msg");
     $att=(int)$j['attempts'];
-    if(!$final&&$att<2&&!in_array($j['type'],['search','auto'],true)){
+    if(!$final&&$att<2&&!in_array($j['type'],['search','auto','proposal'],true)){
       DB::q("UPDATE jobs SET status='pending',locked_at=NULL,error=?,run_after=NOW()+INTERVAL 1 MINUTE WHERE id=?",[$msg,$j['id']]);
-      if($j['type']!=='enrich')DB::update('leads',['progress_msg'=>'Retrying after error: '.mb_substr($msg,0,140)],'id=?',[$j['ref_id']]);
+      if(!in_array($j['type'],['enrich','proposal','prices','batch'],true))DB::update('leads',['progress_msg'=>'Retrying after error: '.mb_substr($msg,0,140)],'id=?',[$j['ref_id']]);
       return;}
     DB::q("UPDATE jobs SET status='failed',error=? WHERE id=?",[$msg,$j['id']]);
     if($j['type']==='search')DB::update('campaigns',['status'=>'error','error'=>$msg],'id=?',[$j['ref_id']]);
     elseif($j['type']==='auto')Automation::failed($j['ref_id'],$msg);
-    elseif(in_array($j['type'],['prices','batch','aipar'],true))return;
+    elseif($j['type']==='proposal')Proposal::aiFailed($j['ref_id'],$msg);
+    // The parallel engine was stopped by the host: reports still waiting are picked up by a new worker
+    elseif($j['type']==='aipar'){if(DB::val("SELECT id FROM ai_batch WHERE mode='parallel' AND status IN ('queued','running') LIMIT 1"))Parallel::kick(date('Y-m-d H:i:s',time()+30));return;}
+    elseif(in_array($j['type'],['prices','batch'],true))return;
     elseif($j['type']!=='enrich'){DB::update('leads',['stage'=>'failed','last_error'=>$msg,'progress_msg'=>'Failed'],'id=?',[$j['ref_id']]);event($j['ref_id'],'error',ucfirst($j['type']).' failed: '.$msg);}}
   private static function handle($j){
     $p=jd($j['payload']);$id=(int)$j['ref_id'];
@@ -82,6 +92,7 @@ final class Queue{
       case 'auto':Automation::step($id);break;
       case 'call':Voice::call($id,$p);break;
       case 'prices':Usage::aiPrices();break;
+      case 'proposal':Proposal::aiWrite($id,$p);break;
       case 'batch':Batch::tick();break;
       case 'aipar':Parallel::run($j['id']);break;}}
   // Map search, one result page per job. Businesses already in your data (any earlier search or Leads) are skipped.
@@ -91,12 +102,13 @@ final class Queue{
     if(!$c||$c['status']==='stopped')return;
     $q=trim($c['keyword'].($c['location']?' in '.$c['location']:''));
     $have=(int)$c['found'];$need=(int)$c['limit_n']-$have;$skip=(int)$c['skipped'];$next=$p['next']??null;
+    $seen=(int)($p['seen']??0);$rank=[]; // real Google Maps position of every result, also when known businesses are skipped
     if($need<=0){DB::update('campaigns',['status'=>'ready'],'id=?',[$cid]);return;}
     $dedupe=setting('maps_skip_existing','1')==='1';
     // place_id => 1 when already in this search, 0 when in another search / Leads
     $known=function($ids)use($cid,$dedupe){if(!$ids)return [];[$in,$v]=[implode(',',array_fill(0,count($ids),'?')),array_values($ids)];$o=[];foreach(DB::all("SELECT place_id,MAX(campaign_id=?) mine FROM leads WHERE place_id IN ($in) GROUP BY place_id",array_merge([$cid],$v)) as $r)if($r['mine']||$dedupe)$o[$r['place_id']]=(int)$r['mine'];return $o;};
     if($c['source']==='places'){
-      $page=Maps::ids($q,$next);
+      $page=Maps::ids($q,$next);$pageIds=$page['ids'];
       $kn=$known($page['ids']);
       foreach($page['ids'] as $id)if(isset($kn[$id])&&!$kn[$id])$skip++;
       $new=array_slice(array_values(array_diff($page['ids'],array_keys($kn))),0,$need);
@@ -105,25 +117,28 @@ final class Queue{
         // Cheapest way to fetch only the new ones: 1 Text Search page, or 1 Place Details request per business
         $P=Usage::prices();$pt=(float)($P[Maps::sku()]['price']??0.035);$pd=(float)($P[Maps::sku(true)]['price']??0.02);
         $full=null;
-        if(count($new)*$pd>=$pt){try{$full=Maps::places($q,$next);}catch(Throwable $e){logmsg('Places page fetch, using details instead: '.$e->getMessage());}}
+        if(count($new)*$pd>=$pt)$full=Maps::places($q,$next);
         if($full){$by=array_column($full['items'],null,'place_id');foreach($new as $id)if(isset($by[$id]))$items[]=$by[$id];}
         $miss=array_diff($new,array_column($items,'place_id'));
-        foreach($miss as $id)$items[]=Maps::details($id);}
+        // One business that cannot be loaded must not lose the rest of a paid page
+        $err=null;foreach($miss as $id)try{$items[]=Maps::details($id);}catch(Throwable $e){$err=$e;logmsg('Place details '.$id.': '.$e->getMessage());}
+        if($err&&!$items)throw $err;}
       $res=['items'=>$items,'next'=>$page['next'],'more'=>(bool)$page['ids']];}
     else{
-      $r=Maps::search($q,$next,$c['source']);
+      $r=Maps::search($q,$next,$c['source']);$pageIds=array_column($r['items'],'place_id');
       $kn=$known(array_column($r['items'],'place_id'));$items=[];
       foreach($r['items'] as $it){if(isset($kn[$it['place_id']])){if(!$kn[$it['place_id']])$skip++;continue;}$items[]=$it;}
       $res=['items'=>$items,'next'=>$r['next'],'more'=>(bool)$r['items']];}
+    foreach(array_values($pageIds) as $i=>$pid)$rank[$pid]=$seen+$i+1;
     foreach($res['items'] as $it){
       if($have>=$c['limit_n'])break;
       if(DB::val('SELECT id FROM leads WHERE campaign_id=? AND place_id=?',[$cid,$it['place_id']]))continue;
-      $have++;
-      $lid=DB::insert('leads',['campaign_id'=>$cid,'position'=>$have,'place_id'=>$it['place_id'],'name'=>mb_substr($it['name'],0,250),'category'=>mb_substr($it['category'],0,180),'address'=>mb_substr($it['address'],0,490),'city'=>mb_substr($it['city']?:$c['location'],0,110),'phone'=>$it['phone'],'phone_source'=>$it['phone']?'maps':'','website'=>mb_substr($it['website'],0,490),'rating'=>$it['rating'],'reviews'=>(int)$it['reviews'],'maps_url'=>mb_substr($it['maps_url'],0,490),'lat'=>$it['lat'],'lng'=>$it['lng'],'raw'=>je($it['raw']),'source'=>'maps','source_detail'=>mb_substr($q,0,180),'token'=>token(16),'last_activity'=>date('Y-m-d H:i:s')]);
-      event($lid,'found','Found on Google Maps at position #'.$have.' for "'.$q.'"','maps');
+      $have++;$pos=$rank[$it['place_id']]??$have;
+      $lid=DB::insert('leads',['campaign_id'=>$cid,'position'=>$pos,'place_id'=>$it['place_id'],'name'=>mb_substr($it['name'],0,250),'category'=>mb_substr($it['category'],0,180),'industry_id'=>Industry::detect($it['category'],$c['keyword']),'address'=>mb_substr($it['address'],0,490),'city'=>mb_substr($it['city']?:$c['location'],0,110),'phone'=>$it['phone'],'phone_source'=>$it['phone']?'maps':'','website'=>mb_substr($it['website'],0,490),'rating'=>$it['rating'],'reviews'=>(int)$it['reviews'],'maps_url'=>mb_substr($it['maps_url'],0,490),'lat'=>$it['lat'],'lng'=>$it['lng'],'raw'=>je($it['raw']),'source'=>'maps','source_detail'=>mb_substr($q,0,180),'token'=>token(16),'last_activity'=>date('Y-m-d H:i:s')]);
+      event($lid,'found','Found on Google Maps at position #'.$pos.' for "'.$q.'"','maps');
       if($it['website'])self::push('enrich',$lid);}
     $u=['found'=>$have,'skipped'=>$skip];
-    if($have<$c['limit_n']&&!empty($res['next'])&&$res['more'])self::push('search',$cid,['next'=>$res['next']],date('Y-m-d H:i:s',time()+($c['source']==='places'?2:0)));
+    if($have<$c['limit_n']&&!empty($res['next'])&&$res['more'])self::push('search',$cid,['next'=>$res['next'],'seen'=>$seen+count($pageIds)],date('Y-m-d H:i:s',time()+($c['source']==='places'?2:0)));
     else $u['status']='ready';
     DB::update('campaigns',$u,'id=?',[$cid]);}
   static function enrich($lid){
@@ -144,11 +159,15 @@ final class Queue{
     if($l['website']&&!$l['email']){self::progress($lid,8,'Looking for email & phone on the website');self::enrich($lid);}
     $a=jd($l['audit']);
     if($l['website']){$a['website']=Auditor::website($l['website'],fn($pct,$m)=>self::progress($lid,10+$pct*0.4,$m),$l);}
-    self::progress($lid,52,'Auditing Google Maps profile');
+    if($l['source']==='maps')self::progress($lid,52,'Auditing Google Maps profile');
     $comp=$l['campaign_id']?DB::all('SELECT reviews,rating FROM leads WHERE campaign_id=? AND id<>? ORDER BY position LIMIT 3',[$l['campaign_id'],$lid]):[];
-    $a['map']=Auditor::map($l,$comp);
-    DB::update('leads',['audit'=>je($a),'web_score'=>$l['website']?$a['website']['score']:null,'map_score'=>$a['map']['score']],'id=?',[$lid]);
-    event($lid,'audited',($l['website']?'Website score '.$a['website']['score'].'/100 · ':'No website · ').'Google Maps score '.$a['map']['score'].'/100');
+    // Only businesses found on Google Maps have profile data; for form, manual or imported leads nothing can be said about it
+    if($l['source']==='maps')$a['map']=Auditor::map($l,$comp);else unset($a['map']);
+    $ws=$l['website']?$a['website']['score']:null;$ms=$a['map']['score']??null;
+    DB::update('leads',['audit'=>je($a),'web_score'=>$ws,'map_score'=>$ms],'id=?',[$lid]);
+    event($lid,'audited',($l['website']?($ws!==null?'Website score '.$ws.'/100':'The website blocks automatic checks'):'No website').($ms!==null?' · Google Maps score '.$ms.'/100':''));
+    // Audit without a report (asked for by an AI tool that writes the report itself)
+    if(!empty($p['only'])){DB::update('leads',['stage'=>$p['only'],'progress'=>0,'progress_msg'=>'Audit complete'],'id=?',[$lid]);return;}
     self::progress($lid,58,'Audit complete – queued for AI report');
     self::push('report',$lid,$p);}
   // Report in three short steps (each its own job, so slow AI calls never run into host time limits):

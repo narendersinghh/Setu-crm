@@ -26,10 +26,12 @@ foreach($d['entry']??[] as $en)foreach($en['changes']??[] as $ch){
     $from=preg_replace('/\D/','',$msg['from']??'');
     if(strlen($from)<8)continue;
     $text=$msg['text']['body']??($msg['button']['text']??('['.($msg['type']??'message').']'));
-    $tail=substr($from,-10);
-    foreach(DB::all("SELECT id,phone FROM leads WHERE wa_status<>'' AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,' ',''),'-',''),'(',''),')',''),'.','') LIKE ? ORDER BY id DESC LIMIT 20",['%'.$tail]) as $l){
-      if(substr(phone_norm($l['phone']),-10)!==$tail)continue;
-      DB::insert('messages',['lead_id'=>$l['id'],'channel'=>'whatsapp','direction'=>'in','status'=>'received','ext_id'=>mb_substr($msg['id']??'',0,190),'body'=>$text]);
+    $tail=substr($from,-10);$ext=mb_substr((string)($msg['id']??''),0,190);
+    foreach(DB::all("SELECT id,phone FROM leads WHERE (wa_status<>'' OR is_lead=1) AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,' ',''),'-',''),'(',''),')',''),'.','') LIKE ? ORDER BY id DESC LIMIT 20",['%'.substr($from,-7)]) as $l){
+      $n=phone_norm($l['phone']);if($n!==$from&&(strlen($from)<11||substr($n,-10)!==$tail))continue;
+      // Meta may deliver the same message twice
+      if($ext!==''&&DB::val("SELECT id FROM messages WHERE lead_id=? AND direction='in' AND ext_id=?",[$l['id'],$ext]))continue;
+      DB::insert('messages',['lead_id'=>$l['id'],'channel'=>'whatsapp','direction'=>'in','status'=>'received','ext_id'=>$ext,'body'=>$text]);
       Outreach::markReplied($l['id'],'whatsapp',$text);}}}
 echo 'OK';
 Cron::kick();

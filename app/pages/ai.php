@@ -8,12 +8,12 @@ if(is_post()){
     if(($_POST['key_'.$p]??'')!=='')Settings::set('ai_key_'.$p,trim($_POST['key_'.$p]));
     if(!empty($_POST['clear_'.$p]))Settings::set('ai_key_'.$p,'');
     if(isset($_POST['model_'.$p]))Settings::set('ai_model_'.$p,trim($_POST['model_'.$p]));
-    if($p==='custom'&&isset($_POST['url']))Settings::set('ai_custom_url',trim($_POST['url']));
+    if($p==='custom'&&isset($_POST['url'])){if(!preg_match('~^https?://~i',trim($_POST['url']))){flash('Enter the full base URL of your provider, e.g. https://api.together.xyz/v1','err');redirect(url('ai'));}Settings::set('ai_custom_url',trim($_POST['url']));}
     Settings::set('ai_web_research',empty($_POST['research'])?'0':'1');
     Settings::set('ai_provider',$p);
     if(($_POST['a']??'')==='test'){
       $t0=microtime(true);
-      try{$r=AI::complete('You are a helpful assistant.','Reply with exactly: Connection OK',200,$p);flash('<b>'.e($P[$p]['name']).'</b> replied in '.round(microtime(true)-$t0,1).'s: “'.e(mb_strimwidth(trim($r),0,120,'…')).'”');}
+      try{$r=AI::complete('You are a helpful assistant.','Reply with exactly: Connection OK',2000,$p);flash('<b>'.e($P[$p]['name']).'</b> replied in '.round(microtime(true)-$t0,1).'s: “'.e(mb_strimwidth(trim($r),0,120,'…')).'”');}
       catch(Throwable $e){flash(e($e->getMessage()),'err');}}
     else flash(e($P[$p]['name']).' saved and in use.');}
   redirect(url('ai'));}

@@ -48,7 +48,8 @@ final class Batch{
     // 2 · check sent batches
     foreach(DB::all("SELECT batch_id,MIN(sent_at) sent,COUNT(*) n FROM ai_batch WHERE mode='batch' AND status='sent' GROUP BY batch_id") as $b){
       $r=http_json(AI::base().'/v1/messages/batches'.'/'.rawurlencode($b['batch_id']),['headers'=>self::h(),'timeout'=>30]);
-      if($r['code']!==200)continue;
+      // Key replaced, batch not found …: do not wait forever, write these reports one by one
+      if($r['code']!==200){if(time()-strtotime($b['sent'])>2700)self::fallback(DB::all("SELECT * FROM ai_batch WHERE batch_id=? AND status='sent'",[$b['batch_id']]),'The batch could not be checked (HTTP '.$r['code'].')');continue;}
       $d=$r['data'];$c=$d['request_counts']??[];$done=(int)($c['succeeded']??0)+(int)($c['errored']??0)+(int)($c['expired']??0)+(int)($c['canceled']??0);$age=time()-strtotime($b['sent']);
       $items=DB::all("SELECT * FROM ai_batch WHERE batch_id=? AND status='sent'",[$b['batch_id']]);
       if(($d['processing_status']??'')!=='ended'){

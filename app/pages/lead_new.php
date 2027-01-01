@@ -1,5 +1,5 @@
 <?php
-$title='New lead';$subtitle='Add a lead by hand or import many from a spreadsheet';
+$title='New lead';$subtitle='Add one or import a spreadsheet';
 $adm=can('settings');$tab=($_GET['tab']??'')==='import'&&$adm?'import':'add';
 if(is_post()){
   $a=$_POST['a']??'';
@@ -9,15 +9,16 @@ if(is_post()){
       if(($d['name']??'')===''&&($d['contact_name']??'')==='')throw new Exception('Enter the contact person or the business name.');
       if(($d['phone']??'')===''&&($d['email']??'')==='')throw new Exception('Enter a phone number or an email so you can reach this lead.');
       if(!empty($d['follow_up_at']))$d['follow_up_at']=date('Y-m-d H:i:s',strtotime($d['follow_up_at']));
-      $id=CRM::create($d,'manual',user()['name']??'',[]);
-      CRM::saveCustom($id,$_POST['cf']??[]);
+      if(!$adm&&($dup=CRM::findDup($d['email']??'',$d['phone']??''))&&!lead_ok($dup))throw new Exception('This contact is already in Leads and belongs to a colleague.');
       $own=$adm?((int)($_POST['assigned_to']??0)?:null):user()['id'];
-      DB::update('leads',['assigned_to'=>$own,'notes'=>trim($_POST['notes']??'')],'id=?',[$id]);
+      $cf=[];foreach(CRM::fields() as $f){$x=trim((string)($_POST['cf'][$f['fkey']]??''));if($x!=='')$cf[$f['fkey']]=mb_substr($x,0,2000);}
+      $id=CRM::create($d,'manual',user()['name']??'',$cf,[],['assigned_to'=>$own,'notes'=>trim($_POST['notes']??'')]);$old=CRM::$merged;
       if(!empty($_POST['status'])&&$_POST['status']!=='new')CRM::setStatus($id,$_POST['status']);
-      flash('Lead added.');redirect(!empty($_POST['another'])?url('lead_new'):url('lead',['id'=>$id]));}
+      flash($old?'This contact was already in Leads – the new details were added to it.':'Lead added.');redirect(!empty($_POST['another'])?url('lead_new'):url('lead',['id'=>$id]));}
     if($a==='import'&&$adm){
       if(empty($_FILES['csv']['tmp_name'])||!is_uploaded_file($_FILES['csv']['tmp_name']))throw new Exception('Choose a CSV file.');
-      flash(CRM::import($_FILES['csv']['tmp_name']).' lead(s) imported.');redirect(url('leads',['src'=>'import']));}
+      [$n,$m,$bad]=CRM::import($_FILES['csv']['tmp_name']);
+      flash($n.' lead(s) imported.'.($m?' '.$m.' row(s) were added to leads you already have.':'').($bad?' '.count($bad).' row(s) could not be read: '.implode(', ',array_slice($bad,0,20)).'.':''),$bad?'warn':'ok');redirect(url('leads',['src'=>'import']));}
   }catch(Throwable $e){flash(e($e->getMessage()),'err');$_SESSION['old']=$_POST;}
   redirect(url('lead_new',['tab'=>$tab]));}
 $o=$_SESSION['old']??[];unset($_SESSION['old']);

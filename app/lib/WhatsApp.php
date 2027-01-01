@@ -2,15 +2,16 @@
 final class WhatsApp{
   static function provider(){return setting('wa_provider','manual');}
   static function link($phone,$text){return 'https://wa.me/'.phone_norm($phone).'?text='.rawurlencode($text);}
+  // $outreach = first contact: uses the approved template from Settings. Everything else sends $text itself
   // $files = [ ['url'=>..,'name'=>..], ... ]; returns message id or 'manual'
-  static function send($phone,$text,$files,$vars){
+  static function send($phone,$text,$files,$vars,$outreach=false){
     $to=phone_norm($phone);
     if(strlen($to)<8)throw new Exception('Invalid WhatsApp number');
     $p=self::provider();
-    if($p==='cloud')return self::cloud($to,$text,$files,$vars);
+    if($p==='cloud')return self::cloud($to,$text,$files,$vars,$outreach?setting('wa_template'):'');
     if($p==='generic')return self::generic($to,$text,$files);
     return 'manual';}
-  private static function cloud($to,$text,$files,$vars){
+  private static function cloud($to,$text,$files,$vars,$tpl){
     $id=setting('wa_phone_id');$tk=setting('wa_access_token');
     if(!$id||!$tk)throw new Exception('WhatsApp Cloud API not configured');
     $u='https://graph.facebook.com/'.setting('wa_api_version','v21.0').'/'.$id.'/messages';
@@ -19,7 +20,7 @@ final class WhatsApp{
     // Upload PDFs to WhatsApp so the file itself is delivered (no public link needed)
     foreach($files as &$f)$f['doc']=!empty($f['path'])&&is_file($f['path'])?['id'=>self::upload($f['path'],$tk,$id),'filename'=>$f['name']]:['link'=>$f['url'],'filename'=>$f['name']];
     unset($f);
-    if($tpl=setting('wa_template')){
+    if($tpl){
       $params=array_map(fn($x)=>['type'=>'text','text'=>tpl(trim($x),$vars)],array_filter(explode('|',setting('wa_template_params','{{business_name}}')),'strlen'));
       $comp=[];
       if($files)$comp[]=['type'=>'header','parameters'=>[['type'=>'document','document'=>$files[0]['doc']]]];
@@ -35,7 +36,7 @@ final class WhatsApp{
       if($r['code']!==200)throw new Exception('WhatsApp: '.($r['data']['error']['message']??$r['body']));
       $first=$r['data']['messages'][0]['id']??'';}
     foreach($files as $f)http_json($u,['headers'=>$h,'json'=>['messaging_product'=>'whatsapp','to'=>$to,'type'=>'document','document'=>$f['doc']]]);
-    Usage::log('whatsapp',setting('wa_template')?'template':'message',1+count($files));
+    Usage::log('whatsapp',$tpl?'template':'message',1+count($files));
     return $first;}
   private static function upload($path,$tk,$phoneId){
     $ch=curl_init('https://graph.facebook.com/'.setting('wa_api_version','v21.0').'/'.$phoneId.'/media');

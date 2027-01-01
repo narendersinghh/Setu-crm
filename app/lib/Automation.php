@@ -9,7 +9,7 @@ final class Automation{
     'noreply'=>['name'=>'No-reply follow-up sequence','desc'=>'Contacted but silent for 3 days? Nudge on WhatsApp, then email, then an AI call.','i'=>'clock','c'=>'o','trig'=>'no_reply','tv'=>'3','steps'=>[['t'=>'whatsapp','text'=>"Hi {{first_name}}, just checking if you had a chance to look at the report we shared? Happy to explain it in a quick 15-minute call."],['t'=>'wait','n'=>2,'u'=>'days'],['t'=>'email','subject'=>'Quick follow-up – {{business_name}}','body'=>"Hi {{first_name}},\n\nI wanted to follow up on the audit we sent. You can pick a time for a free call here: {{booking_link}}\n\nRegards,\n{{sender_name}}",'attach'=>0],['t'=>'wait','n'=>3,'u'=>'days'],['t'=>'call','task'=>'','first'=>''],['t'=>'tag','v'=>'follow-up-done']]],
     'book'=>['name'=>'Qualified → book a meeting','desc'=>'When a lead becomes Qualified, send the booking link and remind once.','i'=>'cal','c'=>'t','trig'=>'status_changed','tv'=>'qualified','steps'=>[['t'=>'booking','ch'=>'whatsapp','text'=>"Hi {{first_name}}, great speaking with you! Please pick a convenient time for our strategy call:"],['t'=>'wait','n'=>1,'u'=>'days'],['t'=>'booking','ch'=>'email','subject'=>'Pick a time for your strategy call','text'=>"Hi {{first_name}},\n\nHere is the link to choose a time that suits you:"]]],
     'booked'=>['name'=>'Meeting booked → confirm & prepare','desc'=>'Confirm on WhatsApp, notify the team and run an audit before the meeting.','i'=>'check','c'=>'b','trig'=>'appointment_booked','steps'=>[['t'=>'whatsapp','text'=>"Thanks {{first_name}}! Your meeting with {{agency_name}} is confirmed. We'll share the meeting link before the call."],['t'=>'notify','subject'=>'Meeting booked: {{contact_name}}','text'=>'Meeting booked by {{contact_name}} ({{business_name}}) – {{phone}}'],['t'=>'report','contact'=>0]]],
-    'report'=>['name'=>'Report sent → follow up','desc'=>'One day after the audit report, check in on WhatsApp; call if still silent.','i'=>'file','c'=>'y','trig'=>'report_ready','steps'=>[['t'=>'wait','n'=>1,'u'=>'days'],['t'=>'whatsapp','text'=>"Hi {{business_name}} team, did you get a chance to see the audit report? The quick wins on page 2 can bring more calls this month."],['t'=>'wait','n'=>2,'u'=>'days'],['t'=>'call','task'=>'','first'=>'']]]];}
+    'report'=>['name'=>'Report sent → follow up','desc'=>'One day after the report is ready, check in on WhatsApp; call if still silent. Use it together with auto-contact.','i'=>'file','c'=>'y','trig'=>'report_ready','steps'=>[['t'=>'wait','n'=>1,'u'=>'days'],['t'=>'whatsapp','text'=>"Hi {{business_name}} team, did you get a chance to see the audit report? The quick wins on page 2 can bring more calls this month."],['t'=>'wait','n'=>2,'u'=>'days'],['t'=>'call','task'=>'','first'=>'']]]];}
   static function conds(){return ['source'=>'Source','status'=>'Status','city'=>'City','service'=>'Service','tags'=>'Tags','email'=>'Email','phone'=>'Phone','website'=>'Website','category'=>'Category'];}
   static function fire($trig,$lid,$ctx=[]){
     try{
@@ -25,6 +25,8 @@ final class Automation{
     $l=DB::row('SELECT * FROM leads WHERE id=?',[$lid]);
     if(!$l||!self::match($a,$l))return false;
     if(!$force&&DB::val("SELECT id FROM automation_runs WHERE automation_id=? AND lead_id=? AND (status IN ('running','waiting') OR ? IN ('lead_created','report_ready','no_reply'))",[$a['id'],$lid,$a['trig']]))return false;
+    // Two automations that set each other off would run (and send messages) forever
+    if(!$force&&(int)DB::val('SELECT COUNT(*) FROM automation_runs WHERE automation_id=? AND lead_id=? AND created_at>NOW()-INTERVAL 1 HOUR',[$a['id'],$lid])>=3){event($lid,'error','Automation "'.$a['name'].'" was not started again: it already ran 3 times in the last hour (two automations may be triggering each other)','auto');return false;}
     $rid=DB::insert('automation_runs',['automation_id'=>$a['id'],'lead_id'=>$lid,'status'=>'running','log'=>'']);
     DB::q('UPDATE automations SET runs=runs+1 WHERE id=?',[$a['id']]);
     event($lid,'auto','Automation started: '.$a['name'],'auto');
@@ -45,13 +47,14 @@ final class Automation{
     for($guard=0;$guard<15;$guard++){
       $l=DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.id=?',[$r['lead_id']]);
       if(!$l){self::end($rid,'cancelled','Lead deleted');return;}
-      if($r['stop_on_reply']&&$l['replied_at']&&strtotime($l['replied_at'])>=strtotime($r['created_at'])){self::end($rid,'stopped','Stopped – lead replied');return;}
+      if($r['stop_on_reply']&&$l['replied_at']&&strtotime($l['replied_at'])>strtotime($r['created_at'])){self::end($rid,'stopped','Stopped – lead replied');return;}
       if(!isset($steps[$i])){self::end($rid,'done','Completed');event($l['id'],'auto','Automation finished: '.$r['name'],'auto');return;}
       $s=$steps[$i];$i++;
       $res=self::run($s,$l);
       self::log($rid,$i,$res['msg']);
-      if(!empty($res['wait'])){DB::update('automation_runs',['step'=>$i,'status'=>'waiting','next_at'=>date('Y-m-d H:i:s',$res['wait'])],'id=?',[$rid]);Queue::push('auto',$rid,[],date('Y-m-d H:i:s',$res['wait']));return;}
-      DB::update('automation_runs',['step'=>$i,'status'=>'running'],'id=?',[$rid]);}
+      // (0 rows: the run was cancelled while this step was working)
+      if(!empty($res['wait'])){if(!DB::update('automation_runs',['step'=>$i,'status'=>'waiting','next_at'=>date('Y-m-d H:i:s',$res['wait'])],"id=? AND status IN ('running','waiting')",[$rid]))return;Queue::push('auto',$rid,[],date('Y-m-d H:i:s',$res['wait']));return;}
+      if(!DB::update('automation_runs',['step'=>$i,'status'=>'running'],"id=? AND status IN ('running','waiting')",[$rid]))return;}
     Queue::push('auto',$rid);}
   private static function run($s,$l){
     $vars=lead_vars($l);$t=$s['t']??'';
@@ -67,7 +70,7 @@ final class Automation{
           event($l['id'],'sent','Booking link sent by email','email');return ['msg'=>'Booking link emailed'];}
         $files=!empty($s['attach'])&&DB::val('SELECT id FROM reports WHERE lead_id=?',[$l['id']])?Outreach::files($l):[];
         $id=WhatsApp::send($l['phone'],$text,$files,$vars);
-        if($id==='manual'){DB::update('leads',['wa_status'=>'queued'],'id=?',[$l['id']]);event($l['id'],'wa_manual','WhatsApp ready to send manually: '.mb_strimwidth($text,0,120,'…'),'whatsapp');return ['msg'=>'WhatsApp prepared (manual mode)'];}
+        if($id==='manual'){DB::update('leads',['wa_status'=>'queued'],'id=?',[$l['id']]);DB::insert('messages',['lead_id'=>$l['id'],'channel'=>'whatsapp','status'=>'queued','body'=>$text]);event($l['id'],'wa_manual','WhatsApp ready to send (open Conversations): '.mb_strimwidth($text,0,120,'…'),'whatsapp');return ['msg'=>'WhatsApp prepared (manual mode)'];}
         DB::insert('messages',['lead_id'=>$l['id'],'channel'=>'whatsapp','status'=>'sent','ext_id'=>mb_substr($id,0,190),'body'=>$text]);
         DB::update('leads',['wa_status'=>'sent'],'id=?',[$l['id']]);
         event($l['id'],'sent',($t==='booking'?'Booking link':'WhatsApp message').' sent by automation','whatsapp');return ['msg'=>'WhatsApp sent'];
@@ -110,9 +113,14 @@ final class Automation{
   static function cancel($rid){DB::q("UPDATE jobs SET status='cancelled' WHERE type='auto' AND ref_id=? AND status='pending'",[$rid]);self::end($rid,'cancelled','Cancelled manually');}
   // Time-based triggers, called from the scheduler
   static function scan(){
+    // The scheduler and an open browser tab may both call this: only one at a time
+    if(!(int)DB::val("SELECT GET_LOCK(CONCAT('setu-s-',MD5(DATABASE())),0)"))return;
+    try{self::scanAll();}finally{DB::val("SELECT RELEASE_LOCK(CONCAT('setu-s-',MD5(DATABASE())))");}}
+  private static function scanAll(){
     foreach(DB::all("SELECT * FROM automations WHERE active=1 AND trig IN ('no_reply','follow_up_due')") as $a){
       if($a['trig']==='no_reply'){
         $d=max(1,(int)$a['trig_value']);
-        $rows=DB::all("SELECT l.id FROM leads l WHERE l.replied_at IS NULL AND l.stage NOT IN ('won','lost') AND l.status NOT IN ('won','lost') AND EXISTS(SELECT 1 FROM messages m WHERE m.lead_id=l.id AND m.direction='out' AND m.created_at<NOW()-INTERVAL $d DAY) AND NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.lead_id=l.id AND r.automation_id=?) LIMIT 50",[$a['id']]);}
-      else $rows=DB::all("SELECT l.id FROM leads l WHERE l.follow_up_at IS NOT NULL AND l.follow_up_at<=NOW() AND l.follow_up_at>NOW()-INTERVAL 2 DAY AND NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.lead_id=l.id AND r.automation_id=? AND r.created_at>=l.follow_up_at) LIMIT 50",[$a['id']]);
-      foreach($rows as $r)self::start($a,$r['id'],true);}}}
+        $rows=DB::all("SELECT l.id FROM leads l WHERE l.replied_at IS NULL AND l.stage NOT IN ('won','lost') AND l.status NOT IN ('won','lost') AND EXISTS(SELECT 1 FROM messages m WHERE m.lead_id=l.id AND m.direction='out' AND m.status NOT IN ('queued','failed') AND m.created_at<NOW()-INTERVAL $d DAY) AND NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.lead_id=l.id AND r.automation_id=?) ORDER BY l.id",[$a['id']]);}
+      else $rows=DB::all("SELECT l.id FROM leads l WHERE l.follow_up_at IS NOT NULL AND l.follow_up_at<=NOW() AND l.follow_up_at>NOW()-INTERVAL 2 DAY AND NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.lead_id=l.id AND r.automation_id=? AND r.created_at>=l.follow_up_at) ORDER BY l.id",[$a['id']]);
+      // At most 50 per scan, counted after the conditions
+      $n=0;foreach($rows as $r)if(self::start($a,$r['id'],true)&&++$n>=50)break;}}}

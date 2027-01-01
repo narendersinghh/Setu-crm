@@ -16,6 +16,10 @@ final class Auditor{
     $ch=[];$m=[];
     $P(5,'Opening the website');
     $r=Scraper::fetch($site);
+    // Bot protection (Cloudflare and others): the site works for visitors, we just cannot read it
+    if(in_array($r['code'],[401,403,429],true)){
+      self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');
+      return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$r['url'],'blocked'=>true],'cats'=>[]];}
     if($r['error']||$r['code']>=400||$r['code']===0){
       self::c($ch,'Website is reachable','fail','The website could not be opened ('.($r['error']?:'HTTP '.$r['code']).'). Visitors and Google see an error page.',5,'Technical');
       return ['score'=>0,'checks'=>$ch,'meta'=>['url'=>$site,'down'=>true],'cats'=>['Technical'=>0]];}
@@ -37,7 +41,7 @@ final class Auditor{
       if($days!==null){$m['ssl_days']=$days;self::c($ch,'SSL certificate validity',$days>20?'pass':($days>0?'warn':'fail'),$days>0?'Certificate valid for '.$days.' more days.':'Certificate has expired – visitors see a security warning.',1,'Technical');}
       $hr=http('http://'.$host.'/',['timeout'=>10,'max'=>50000,'public'=>true]);
       if($hr['code']){$ok=stripos($hr['url'],'https://')===0;self::c($ch,'HTTP → HTTPS redirect',$ok?'pass':'warn',$ok?'Visitors typing http:// are moved to the secure site.':'The insecure http:// version does not redirect to https:// – duplicate site in Google.',1,'Technical');}}
-    if($https&&preg_match('~(src|href)=["\']http://(?!www\.w3\.org)~i',preg_replace('~<a\s[^>]*>~i','',$h)))self::c($ch,'Mixed content','warn','Some images/scripts load over insecure http:// on a secure page – browsers may block them.',1,'Technical');
+    if($https&&preg_match('~\ssrc=["\']http://|<link\b(?=[^>]*rel=["\']?stylesheet)[^>]*href=["\']http://~i',preg_replace('~<a\s[^>]*>~i','',$h)))self::c($ch,'Mixed content','warn','Some images/scripts load over insecure http:// on a secure page – browsers may block them.',1,'Technical');
     $vp=$q("//meta[@name='viewport']")->length>0;
     self::c($ch,'Mobile friendly (viewport)',$vp?'pass':'fail',$vp?'Mobile viewport is set.':'Not mobile-optimised – most local searches happen on phones.',3,'Technical');
     $can=$q("//link[@rel='canonical']")->length>0;
@@ -60,7 +64,7 @@ final class Auditor{
     $css=$q("//head/link[@rel='stylesheet']")->length;$m['blocking']=$block+$css;
     self::c($ch,'Render-blocking files',$block+$css<=4?'pass':($block+$css<=10?'warn':'fail'),($block+$css).' scripts/stylesheets must load before anything shows ('.$block.' scripts, '.$css.' CSS files).',2,'Performance');
     $imgs=$q('//img');$srcs=[];$lazy=0;$modern=0;$noalt=0;
-    foreach($imgs as $i){$s=$i->getAttribute('src')?:$i->getAttribute('data-src');if($s&&strpos($s,'data:')!==0)$srcs[]=Scraper::abs($s,$final);if(strtolower($i->getAttribute('loading'))==='lazy'||$i->getAttribute('data-src'))$lazy++;if(preg_match('~\.(webp|avif)(\?|$)~i',$s))$modern++;if(trim($i->getAttribute('alt'))==='')$noalt++;}
+    $seenImg=[];foreach($imgs as $i){if(trim($i->getAttribute('alt'))==='')$noalt++;$s=$i->getAttribute('src');if($s===''||strpos($s,'data:')===0)$s=$i->getAttribute('data-src');$s=$s!==''&&strpos($s,'data:')!==0?Scraper::abs($s,$final):'';if($s===''||isset($seenImg[$s]))continue;$seenImg[$s]=1;$srcs[]=$s;if(strtolower($i->getAttribute('loading'))==='lazy'||$i->getAttribute('data-src'))$lazy++;if(preg_match('~\.(webp|avif)(\?|$)~i',$s))$modern++;}
     $srcs=array_values(array_unique(array_filter($srcs)));$m['images']=count($srcs);
     if($srcs){
       $big=0;$tot=0;$n=0;
@@ -87,7 +91,7 @@ final class Auditor{
     $schema=preg_match('~application/ld\+json~i',$h);$lb=preg_match('~"@type"\s*:\s*"(LocalBusiness|Organization|[A-Za-z]*(Store|Business|Clinic|Restaurant|Dentist|Physician|Attorney|Hotel|Agency|School|Service))"~i',$h);
     self::c($ch,'Local business schema markup',$lb?'pass':($schema?'warn':'fail'),$lb?'LocalBusiness/Organization schema found.':($schema?'Some structured data, but no LocalBusiness schema.':'No structured data – Google cannot show hours, rating and address as rich results.'),2,'Local SEO');
     // ---------- Content
-    $wc=str_word_count($text);$m['words']=$wc;
+    $wc=(int)preg_match_all('/[\p{L}\p{M}\p{N}]+/u',$text)?:str_word_count($text);$m['words']=$wc;
     self::c($ch,'Content depth (homepage)',$wc>=600?'pass':($wc>=300?'warn':'fail'),'About '.$wc.' words on the homepage. '.($wc<600?'Thin pages rank poorly – Google prefers 600+ genuinely helpful words.':'Good.'),2,'Content');
     $links=[];foreach($q('//a[@href]') as $a){$u=Scraper::abs($a->getAttribute('href'),$final);if($u&&parse_url($u,PHP_URL_HOST)===$host)$links[strtok($u,'#')]=strtolower(trim($a->textContent));}
     $m['internal_links']=count($links);
@@ -137,12 +141,13 @@ final class Auditor{
       $bad=[];$noDesc=0;$titles=[$title];$crawled=0;
       foreach($pick as $i=>$u){
         $pr=http($u,['timeout'=>8,'max'=>150000,'public'=>true]);
+        if(in_array($pr['code'],[401,403,429],true))continue;
         if($pr['code']>=400||$pr['code']===0){$bad[]=$u;continue;}
         if($i<5){$crawled++;if(!preg_match('~<meta[^>]+name=["\']description["\']~i',$pr['body']))$noDesc++;if(preg_match('~<title[^>]*>(.*?)</title>~is',$pr['body'],$tm))$titles[]=trim($tm[1]);}}
       $m['crawled']=$crawled;$m['broken']=count($bad);
       self::c($ch,'Broken internal links',$bad?'fail':'pass',$bad?count($bad).' of '.count($pick).' tested links are broken (e.g. '.mb_strimwidth($bad[0],0,70,'…').') – frustrating for visitors and Google.':'All '.count($pick).' tested internal links work.',2,'Technical');
       if($crawled){self::c($ch,'Inner pages: meta descriptions',$noDesc===0?'pass':'warn',$noDesc.' of '.$crawled.' inner pages are missing a meta description.',1);
-        $dup=count($titles)-count(array_unique(array_map('strtolower',$titles)));self::c($ch,'Unique page titles',$dup?'warn':'pass',$dup?$dup.' pages share the same title – Google cannot tell them apart.':'Each crawled page has its own title.',1);}}
+        $dup=array_sum(array_filter(array_count_values(array_map('mb_strtolower',$titles)),fn($n)=>$n>1));self::c($ch,'Unique page titles',$dup?'warn':'pass',$dup?$dup.' pages share the same title – Google cannot tell them apart.':'Each crawled page has its own title.',1);}}
     $P(88,'Website audit complete');
     return ['score'=>self::score($ch),'checks'=>$ch,'meta'=>$m,'cats'=>self::cats($ch,self::WEB_CATS)];}
   private static function sslDays($host){
@@ -154,8 +159,7 @@ final class Auditor{
     $i=@openssl_x509_parse($p['options']['ssl']['peer_certificate']??'');
     return $i?(int)floor(($i['validTo_time_t']-time())/86400):null;}
   private static function size($u){
-    $ch=curl_init($u);curl_setopt_array($ch,[CURLOPT_NOBODY=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_TIMEOUT=>6,CURLOPT_USERAGENT=>'Mozilla/5.0']);
-    curl_exec($ch);$s=(int)curl_getinfo($ch,CURLINFO_CONTENT_LENGTH_DOWNLOAD);curl_close($ch);return $s;}
+    $r=http($u,['nobody'=>true,'public'=>true,'timeout'=>6]);return $r['code']===200?(int)($r['length']??0):0;}
   private static function domainAge($host){
     $d=preg_replace('/^www\./','',$host);
     $r=http_json('https://rdap.org/domain/'.rawurlencode($d),['timeout'=>8]);
@@ -168,26 +172,38 @@ final class Auditor{
     $L=$r['data']['lighthouseResult']??null;if(!$L)return null;
     $a=$L['audits']??[];
     return ['score'=>(int)round(($L['categories']['performance']['score']??0)*100),'lcp'=>round(($a['largest-contentful-paint']['numericValue']??0)/1000,1),'cls'=>round($a['cumulative-layout-shift']['numericValue']??0,2),'tbt'=>(int)($a['total-blocking-time']['numericValue']??0)];}
+  // Google profile checks from data we already have. Anything Google did not tell us is left out, never reported as missing
   static function map($lead,$competitors){
-    $ch=[];$raw=jd($lead['raw']);
-    $rating=(float)$lead['rating'];$rev=(int)$lead['reviews'];
-    $avgRev=$competitors?(int)round(array_sum(array_column($competitors,'reviews'))/count($competitors)):0;
-    $avgRat=$competitors?round(array_sum(array_map(fn($c)=>(float)$c['rating'],$competitors))/count($competitors),1):0;
-    self::c($ch,'Google rating',$rating>=4.5?'pass':($rating>=4?'warn':'fail'),$rating?$rating.' ★ average rating'.($avgRat?' (top competitors: '.$avgRat.' ★)':'').'. '.($rating<4.5?'Customers filter by rating – 4.5★+ wins most clicks.':'Excellent.'):'No rating yet.',3,'Reputation');
-    self::c($ch,'Number of reviews',$rev>=max(100,$avgRev)?'pass':($rev>=30?'warn':'fail'),$rev.' reviews'.($avgRev?' vs. top competitors\' average of '.$avgRev.($avgRev>$rev?' – a gap of '.($avgRev-$rev).' reviews':''):'').'. Review count is one of the strongest Google Maps ranking factors.',3,'Reputation');
+    $ch=[];$raw=jd($lead['raw']);$cid=(int)($lead['campaign_id']??0);
+    $top=$cid?DB::all("SELECT website,rating,reviews,raw FROM leads WHERE campaign_id=? AND id<>? AND source='maps' AND position>0 ORDER BY position LIMIT 3",[$cid,$lead['id']]):[];if(!$top)$top=$competitors;
+    $serp=($raw['src']??($cid?DB::val('SELECT source FROM campaigns WHERE id=?',[$cid]):''))==='serpapi';$n=count($top);
+    $rating=(float)$lead['rating'];$rev=(int)$lead['reviews'];$who=$n>1?'the top '.$n:'the top competitor';
+    $avg=fn($v,$d=0)=>($v=array_filter($v))?round(array_sum($v)/count($v),$d):0;
+    $avgRev=(int)$avg(array_map(fn($c)=>(int)$c['reviews'],$top));$avgRat=$avg(array_map(fn($c)=>(float)$c['rating'],$top),1);
+    $lift=$rating&&$rating<4.5&&$rev?(int)ceil(round($rev*(4.5-$rating)/.5,4)):0;
+    if($rating)self::c($ch,'Google rating',$rating>=4.5?'pass':($rating>=4?'warn':'fail'),$rating.' ★ average rating. '.($rating>=4.5?'Excellent.':'Customers compare ratings before they call.'.($lift&&$lift<=300?' About '.$lift.' new 5-star review'.($lift>1?'s':'').' would lift it to 4.5.':'')),3,'Reputation');
+    elseif(!$rev)self::c($ch,'Google rating','fail','No rating yet. New customers have nothing to judge the business by.',3,'Reputation');
+    if($rating&&$avgRat)self::c($ch,'Rating compared with the top 3',$rating>=$avgRat?'pass':($avgRat-$rating<=.3?'warn':'fail'),$rating.' ★ against '.$avgRat.' ★ for '.$who.'. '.($rating>=$avgRat?'You are level or ahead.':'Customers see both ratings side by side.'),1,'Reputation');
+    self::c($ch,'Number of reviews',$rev>=100?'pass':($rev>=30?'warn':'fail'),$rev.' review'.($rev===1?'':'s').' on Google. '.($rev>=100?'A strong base.':'More recent reviews bring more trust and a better place on Maps.'),2,'Reputation');
+    if($avgRev)self::c($ch,'Reviews compared with the top 3',$rev>=$avgRev?'pass':($rev>=$avgRev*.5?'warn':'fail'),$rev.' reviews against an average of '.$avgRev.' for '.$who.'. '.($rev>=$avgRev?'You are ahead.':'That is a gap of '.($avgRev-$rev).' reviews.'),2,'Reputation');
     $pos=(int)$lead['position'];
-    if($pos)self::c($ch,'Google Maps ranking position',$pos<=3?'pass':($pos<=10?'warn':'fail'),'Ranked #'.$pos.' for "'.($lead['keyword']??'').'". '.($pos>3?'The top 3 (local pack) receive most calls and direction requests.':'In the top 3 – great.'),3,'Visibility');
-    self::c($ch,'Website linked on profile',$lead['website']?'pass':'fail',$lead['website']?'Website is linked.':'No website on the Google profile – customers can\'t learn more and Google trusts the listing less.',3,'Profile');
-    self::c($ch,'Phone number on profile',$lead['phone_source']==='maps'?'pass':'fail',$lead['phone_source']==='maps'?'Phone number listed.':'No phone number on the Google listing – direct calls are lost.',3,'Profile');
-    $ph=(int)($raw['photos']??0);
-    self::c($ch,'Photos',$ph>=10?'pass':($ph>=4?'warn':'fail'),($ph>=10?'10+':$ph).' photos found. Listings with many fresh photos get far more direction requests and clicks.',2,'Profile');
+    if($pos)self::c($ch,'Google Maps ranking position',$pos<=3?'pass':($pos<=10?'warn':'fail'),'Number '.$pos.' on Google Maps for "'.($lead['keyword']??'').'". '.($pos>3?'The first 3 results get most of the calls and visits.':'In the top 3 – great.'),3,'Visibility');
+    $site=(string)$lead['website'];$cw=count(array_filter($top,fn($c)=>!empty($c['website'])));$hasCw=$n&&array_key_exists('website',$top[0]);
+    self::c($ch,'Website linked on profile',$site?'pass':'fail',$site?'Website is linked.':'No website on the Google profile'.($hasCw&&$cw?', while '.$cw.' of '.$who.' '.($cw>1?'have':'has').' one':'').'. Customers cannot learn more before they call.',3,'Profile');
+    // A Facebook, directory or chat link in the website field sends customers to somebody else's page
+    if($site&&preg_match('~^(?:https?://)?(?:[\w-]+\.)*(facebook|instagram|justdial|indiamart|sulekha|linktr|wa|whatsapp|business|youtube|practo|zomato|swiggy)\.(?:com|in|ee|me|site)(?:/|$)~i',$site,$mt))self::c($ch,'Website link goes to your own site','warn','The website button opens a '.(['linktr'=>'Linktree','wa'=>'WhatsApp','business'=>'Google business.site'][strtolower($mt[1])]??ucfirst(strtolower($mt[1]))).' page. Your own website would keep the customer with you.',2,'Profile');
+    if(array_key_exists('phone',$raw)||$lead['phone_source']==='maps'){$hasPh=($raw['phone']??false)||$lead['phone_source']==='maps';
+      self::c($ch,'Phone number on profile',$hasPh?'pass':'fail',$hasPh?'Phone number listed.':'No phone number on the Google listing. Customers cannot call with one tap.',3,'Profile');}
+    $ph=isset($raw['photos'])&&!($serp&&!$raw['photos'])?(int)$raw['photos']:null; // Google itself returns 10 photos at most
+    $cp=[];foreach($top as $c){$x=jd($c['raw']??'');if(isset($x['photos'])&&$x['photos'])$cp[]=(int)$x['photos'];}$avgPh=$cp?(int)round(array_sum($cp)/count($cp)):null;
+    $pn=fn($v)=>!$serp&&$v>=10?'10+':(string)$v;
+    if($ph!==null)self::c($ch,'Photos',$ph>=10?'pass':($ph>=4?'warn':'fail'),$pn($ph).' photo'.($ph===1?'':'s').' found'.($avgPh&&$avgPh>$ph?', while '.$who.' show '.(!$serp&&$avgPh>=10?'':'about ').$pn($avgPh):'').'. '.($ph>=10?'Keep adding fresh ones.':'People look at photos before they decide to visit.'),2,'Profile');
     $hrs=!empty($raw['hours']);
-    self::c($ch,'Business hours',$hrs?'pass':'fail',$hrs?'Opening hours listed.':'No opening hours – Google may hide the listing for "open now" searches.',2,'Profile');
-    $desc=!empty($raw['description']);
-    self::c($ch,'Business description',$desc?'pass':'warn',$desc?'Description present.':'No visible business description / editorial summary.',1,'Profile');
-    $cat=$lead['category']!=='';
-    self::c($ch,'Primary category',$cat?'pass':'warn',$cat?'Category: '.$lead['category'].'.':'No clear primary category.',1,'Profile');
-    $types=count($raw['types']??[]);
-    if($types)self::c($ch,'Secondary categories',$types>=3?'pass':'warn',$types.' business categories set. Adding all relevant secondary categories helps appear in more searches.',1,'Visibility');
-    if(($raw['status']??'')&&$raw['status']!=='OPERATIONAL')self::c($ch,'Business status','fail','Listing status is '.$raw['status'].'.',3,'Profile');
-    return ['score'=>self::score($ch),'checks'=>$ch,'cats'=>self::cats($ch,self::MAP_CATS),'meta'=>['rating'=>$rating,'reviews'=>$rev,'photos'=>$ph,'position'=>$pos,'competitor_avg_reviews'=>$avgRev,'competitor_avg_rating'=>$avgRat]];}}
+    if($hrs||(array_key_exists('hours',$raw)&&!$serp))self::c($ch,'Business hours',$hrs?'pass':'fail',$hrs?'Opening hours listed.':'No opening hours on Google. Customers cannot see if you are open now.',2,'Profile');
+    if(!empty($raw['description']))self::c($ch,'Business description','pass','Google shows a short description.',1,'Profile');
+    if($lead['category']!=='')self::c($ch,'Primary category','pass','Category: '.$lead['category'].'.',1,'Profile');
+    // Google adds general types itself – only the specific ones say something about the profile
+    $types=array_diff($raw['types']??[],['point_of_interest','establishment','store','health','food','finance','premise','service','place_of_worship']);$tn=count($types);
+    if($tn)self::c($ch,'More business categories',$tn>=2?'pass':'warn',$tn.' specific '.($tn>1?'categories':'category').' visible on Google. '.($tn>=2?'Good.':'Each fitting extra category can show you in more searches.'),1,'Visibility');
+    if(($raw['status']??'')&&$raw['status']!=='OPERATIONAL')self::c($ch,'Business status','fail','Google shows the business as '.strtolower(str_replace('_',' ',$raw['status'])).'.',3,'Profile');
+    return ['score'=>self::score($ch),'checks'=>$ch,'cats'=>self::cats($ch,self::MAP_CATS),'meta'=>['rating'=>$rating,'reviews'=>$rev,'photos'=>$ph,'position'=>$pos,'competitor_avg_reviews'=>$avgRev,'competitor_avg_rating'=>$avgRat,'competitor_avg_photos'=>$avgPh,'competitors_with_website'=>$hasCw?$cw:null,'competitors_checked'=>$n,'photos_max'=>$serp?0:10]];}}

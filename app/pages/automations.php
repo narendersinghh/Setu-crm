@@ -1,5 +1,5 @@
 <?php
-$title='Automations';$subtitle='Follow up automatically – WhatsApp, email, AI calls, bookings and status updates';
+$title='Automations';$subtitle='Follow up without doing it by hand';
 if(is_post()){
   $a=$_POST['a']??'';$id=(int)($_POST['id']??0);
   if($a==='delete'){DB::q("UPDATE jobs SET status='cancelled' WHERE type='auto' AND status='pending' AND ref_id IN (SELECT id FROM automation_runs WHERE automation_id=?)",[$id]);DB::q('DELETE FROM automation_runs WHERE automation_id=?',[$id]);DB::q('DELETE FROM automations WHERE id=?',[$id]);flash('Automation deleted.');}

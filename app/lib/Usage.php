@@ -38,6 +38,7 @@ final class Usage{
     try{
       $p=self::prices();$cost=0;
       $u=self::catalog()[$service][2]??'calls';if(($p[$service]??null)!==null&&$u!=='tokens')$cost=($u==='minutes'?$in/60:($in?:$calls))*(float)$p[$service]['price'];
+      if($err&&!$in&&!$out)$cost=0; // failed requests are not billed (answers that used tokens are)
       if($model!==null){$mp=$p['_models'][$model]??$p['_models'][preg_replace('~^.*/~','',$model)]??null;if($mp)$cost=($in/1e6*(float)$mp['in']+$out/1e6*(float)$mp['out'])*$mult;}
       DB::q('INSERT INTO api_usage (day,service,op,calls,units_in,units_out,cost,errors) VALUES (CURDATE(),?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE calls=calls+VALUES(calls),units_in=units_in+VALUES(units_in),units_out=units_out+VALUES(units_out),cost=cost+VALUES(cost),errors=errors+VALUES(errors)',[$service,mb_substr((string)$op,0,40),$calls,(int)$in,(int)$out,round($cost,6),$err?1:0]);return $cost;}
     catch(Throwable $e){return 0;}}
@@ -73,11 +74,11 @@ final class Usage{
   // Month-to-date summary per service with projection to month end
   static function month(){
     $rows=DB::all("SELECT service,SUM(calls) calls,SUM(units_in) uin,SUM(units_out) uout,SUM(cost) cost,SUM(errors) errors FROM api_usage WHERE day>=DATE_FORMAT(CURDATE(),'%Y-%m-01') GROUP BY service");
-    $today=[];foreach(DB::all('SELECT service,SUM(calls) calls FROM api_usage WHERE day=CURDATE() GROUP BY service') as $r)$today[$r['service']]=(int)$r['calls'];
+    $today=[];foreach(DB::all('SELECT service,GREATEST(0,SUM(calls)-SUM(errors)) calls FROM api_usage WHERE day=CURDATE() GROUP BY service') as $r)$today[$r['service']]=(int)$r['calls'];
     $d=(int)date('j');$dim=(int)date('t');$out=[];$p=self::prices();
     foreach($rows as $r){
       $c=self::catalog()[$r['service']]??[$r['service'],'','calls',0,0,'month','',''];
-      $units=$c[2]==='minutes'?round($r['uin']/60,1):($c[2]==='tokens'?$r['uin']+$r['uout']:(int)$r['calls']);
+      $units=$c[2]==='minutes'?round($r['uin']/60,1):($c[2]==='tokens'?$r['uin']+$r['uout']:max(0,(int)$r['calls']-(int)$r['errors']));
       $free=(float)($p[$r['service']]['free']??0);$per=$c[5];
       $used=$per==='day'?($today[$r['service']]??0):$units;
       $proj=$per==='day'?$used:($d?round($units/$d*$dim):$units);

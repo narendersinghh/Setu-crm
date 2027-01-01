@@ -27,11 +27,21 @@ if($do==='activity'){
   $failed=DB::all("SELECT id,name,last_error,last_activity FROM leads WHERE stage='failed' AND last_activity>NOW()-INTERVAL 2 DAY ORDER BY last_activity DESC LIMIT 15");
   $search=DB::all("SELECT id,keyword,location,found,limit_n FROM campaigns WHERE status='searching' ORDER BY id DESC LIMIT 10");
   $sched=DB::all("SELECT j.ref_id id,l.name,j.run_after FROM jobs j JOIN leads l ON l.id=j.ref_id WHERE j.type='contact' AND j.status='pending' ORDER BY j.run_after LIMIT 30");
-  $runs=DB::all("SELECT r.id,r.status,r.next_at,a.name,l.name lead FROM automation_runs r JOIN automations a ON a.id=r.automation_id JOIN leads l ON l.id=r.lead_id WHERE r.status IN ('running','waiting') ORDER BY r.updated_at DESC LIMIT 30");
+  $runs=DB::all("SELECT r.id,r.status,r.next_at,a.name,l.name `lead` FROM automation_runs r JOIN automations a ON a.id=r.automation_id JOIN leads l ON l.id=r.lead_id WHERE r.status IN ('running','waiting') ORDER BY r.updated_at DESC LIMIT 30");
   json_out(['active'=>$active,'failed'=>$failed,'search'=>$search,'scheduled'=>$sched,'runs'=>$runs,'now'=>time()]);}
 if(is_post()){
-  if($do==='status'){$id=(int)$_POST['id'];$st=$_POST['status']??'';if(isset(crm_statuses()[$st])&&lead_ok(DB::row('SELECT id,is_lead,assigned_to FROM leads WHERE id=?',[$id])))CRM::setStatus($id,$st);json_out(['ok'=>1]);}
+  if($do==='status'){$id=(int)$_POST['id'];$st=$_POST['status']??'';if(!isset(crm_statuses()[$st])||!lead_ok(DB::row('SELECT id,is_lead,assigned_to FROM leads WHERE id=?',[$id])))json_out(['error'=>'forbidden'],403);CRM::setStatus($id,$st);json_out(['ok'=>1]);}
   if(!can('settings'))json_out(['error'=>'forbidden'],403);
+  // AI writes a proposal (for one business or an industry); the page asks for the state until it is ready
+  if($do==='proposal_ai'){
+    if(!can('prospecting')||!mod('prospecting'))json_out(['error'=>'forbidden'],403);
+    try{$l=($_POST['lead']??'')!==''?DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.id=?',[(int)$_POST['lead']]):null;
+      json_out(['id'=>Proposal::aiStart(['kind'=>$_POST['kind']??'','industry'=>$_POST['industry']??'','notes'=>$_POST['notes']??'','lead'=>$l])]);}
+    catch(Throwable $e){json_out(['error'=>$e->getMessage()]);}}
+  if($do==='proposal_state'){$p=Proposal::get((int)($_POST['id']??0));if(!$p)json_out(['error'=>'The proposal was deleted.']);Cron::spawn();json_out(['status'=>$p['status']?:'ready','name'=>$p['name'],'error'=>$p['error']]);}
+  if($do==='pitch'){
+    try{$ids=($_POST['scope']??'')!==''?Outreach::scope($_POST['cid']??0,$_POST['scope']):array_map('intval',(array)($_POST['ids']??[]));json_out(Outreach::pitchInfo($ids,Outreach::posted()));}
+    catch(Throwable $e){logmsg('Pitch window: '.$e->getMessage());json_out(['error'=>$e instanceof PDOException?'Something went wrong – see the log.':$e->getMessage(),'total'=>0]);}}
   if($do==='abort'){
     $ids=($_POST['all']??'')==='1'?array_column(DB::all("SELECT id FROM leads WHERE stage IN ('queued','auditing','reporting','contacting')"),'id'):array_map('intval',(array)($_POST['ids']??[]));
     $n=Queue::abort($ids);

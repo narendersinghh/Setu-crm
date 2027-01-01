@@ -1,5 +1,5 @@
 <?php
-$title='Appointments';$subtitle='Meetings booked by leads or your team';
+$title='Appointments';$subtitle='Meetings with your leads';
 $me=user();$sales=role()==='sales';
 $au=$sales?' AND (a.user_id='.(int)$me['id'].' OR l.assigned_to='.(int)$me['id'].' OR l.assigned_to IS NULL)':'';
 if(is_post()){
@@ -9,7 +9,7 @@ if(is_post()){
       $t=strtotime($_POST['at']??'');if(!$t)throw new Exception('Pick a date and time.');
       $lid=(int)($_POST['lead']??0);
       if($lid&&!lead_ok(DB::row('SELECT * FROM leads WHERE id=?',[$lid])))throw new Exception('Choose one of your leads.');
-      if(!$lid){$n=trim($_POST['name']??'');if($n==='')throw new Exception('Choose a lead or enter a name.');$lid=CRM::create(['contact_name'=>$n,'name'=>trim($_POST['company']??'')?:$n,'phone'=>trim($_POST['phone']??''),'email'=>trim($_POST['email']??'')],'manual','Appointment');if($sales)DB::update('leads',['assigned_to'=>$me['id']],'id=?',[$lid]);}
+      if(!$lid){$n=trim($_POST['name']??'');if($n==='')throw new Exception('Choose a lead or enter a name.');if($sales&&($dup=CRM::findDup($_POST['email']??'',$_POST['phone']??''))&&!lead_ok($dup))throw new Exception('This contact is already in Leads and belongs to a colleague.');$lid=CRM::create(['contact_name'=>$n,'name'=>trim($_POST['company']??'')?:$n,'phone'=>trim($_POST['phone']??''),'email'=>trim($_POST['email']??'')],'manual','Appointment',[],[],$sales?['assigned_to'=>$me['id']]:[]);}
       Booking::book($lid,$t,'admin',trim($_POST['notes']??''),trim($_POST['title']??'')?:null);flash('Appointment booked'.(GCal::ready()?' and added to Google Calendar':'').'.');}
     if($a==='fix_url'&&can('settings')){$h=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'?'https':'http').'://'.$_SERVER['HTTP_HOST'].rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/');Settings::set('app_url',$h);flash('App address updated – booking links now use '.e($h).'.');}
     if($a==='st'&&DB::val("SELECT a.id FROM appointments a LEFT JOIN leads l ON l.id=a.lead_id WHERE a.id=?$au",[(int)$_POST['id']]))Booking::status((int)$_POST['id'],$_POST['st']??'');

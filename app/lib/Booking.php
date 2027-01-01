@@ -13,16 +13,21 @@ final class Booking{
     for($d=0;$d<=$days;$d++){
       $day=strtotime("today +$d day");
       if(!in_array((int)date('N',$day),$wd,true))continue;
-      for($t=$day+$sh*3600+$sm*60;$t+$len*60<=$day+$eh*3600+$em*60;$t+=$len*60){
+      $open=strtotime(date('Y-m-d',$day).sprintf(' %02d:%02d',$sh,$sm));$close=$eh>=24?strtotime('+1 day',$day):strtotime(date('Y-m-d',$day).sprintf(' %02d:%02d',$eh,$em));
+      for($t=$open;$t+$len*60<=$close;$t+=$len*60){
         if($t<$now)continue;
         $free=true;foreach($busy as [$a,$b])if($t<$b&&$t+$len*60>$a){$free=false;break;}
         if($free)$out[date('Y-m-d',$day)][]=$t;}}
     return $out;}
   static function book($lid,$start,$by='lead',$notes='',$title=null){
     $len=max(10,(int)setting('appt_slot','30'));
+    // Check and save in one go, so two visitors cannot get the same slot
+    $lock='setu-b-'.md5(ROOT);if(!(int)DB::val('SELECT GET_LOCK(?,10)',[$lock]))throw new Exception('The calendar is busy – please try again.');
+    try{
     if(DB::val("SELECT id FROM appointments WHERE status='scheduled' AND start_at<? AND end_at>?",[date('Y-m-d H:i:s',$start+$len*60),date('Y-m-d H:i:s',$start)]))throw new Exception('That time was just taken – please pick another slot.');
     $l=DB::row('SELECT * FROM leads WHERE id=?',[$lid]);
-    $id=DB::insert('appointments',['lead_id'=>$lid,'title'=>$title?:setting('appt_title','Meeting').' – '.($l['name']??''),'start_at'=>date('Y-m-d H:i:s',$start),'end_at'=>date('Y-m-d H:i:s',$start+$len*60),'location'=>setting('appt_location'),'notes'=>$notes,'booked_by'=>$by,'user_id'=>$_SESSION['uid']??null]);
+    $id=DB::insert('appointments',['lead_id'=>$lid,'title'=>mb_substr($title?:setting('appt_title','Meeting').' – '.($l['name']??''),0,190),'start_at'=>date('Y-m-d H:i:s',$start),'end_at'=>date('Y-m-d H:i:s',$start+$len*60),'location'=>setting('appt_location'),'notes'=>$notes,'booked_by'=>$by,'user_id'=>$_SESSION['uid']??null]);}
+    finally{DB::val('SELECT RELEASE_LOCK(?)',[$lock]);}
     GCal::push($id);
     if($l){
       event($lid,'booked','Appointment booked for '.date('D, d M Y · h:i A',$start).($by==='lead'?' (by the lead)':''),'cal');
@@ -31,6 +36,12 @@ final class Booking{
       Automation::fire('appointment_booked',$lid);}
     return $id;}
   private static function notify($l,$start){
+    // WhatsApp confirmation (unless a "meeting booked" automation already sends one)
+    if($l['phone']&&WhatsApp::provider()!=='manual'&&!DB::val("SELECT id FROM automations WHERE active=1 AND trig='appointment_booked' AND steps LIKE '%\"whatsapp\"%' LIMIT 1"))
+      try{$ap=DB::row('SELECT location,meet_link FROM appointments WHERE lead_id=? AND start_at=? ORDER BY id DESC LIMIT 1',[$l['id'],date('Y-m-d H:i:s',$start)]);$wh=($ap['meet_link']??'')?:(($ap['location']??'')?:setting('appt_location'));
+        $t='Hi '.($l['contact_name']?:$l['name']).', your '.setting('appt_title','meeting').' with '.setting('company_name').' is confirmed for '.date('l, d M Y \a\t h:i A',$start).'.'.($wh?"\n".$wh:'');
+        $mid=WhatsApp::send($l['phone'],$t,[],[]);DB::insert('messages',['lead_id'=>$l['id'],'channel'=>'whatsapp','status'=>'sent','ext_id'=>mb_substr((string)$mid,0,190),'body'=>$t]);}
+      catch(Throwable $e){logmsg('Booking WhatsApp: '.$e->getMessage());}
     if(!Mailer::ready())return;
     $when=date('l, d M Y \a\t h:i A',$start);$loc=DB::val('SELECT location FROM appointments WHERE lead_id=? AND start_at=? ORDER BY id DESC LIMIT 1',[$l['id'],date('Y-m-d H:i:s',$start)])?:setting('appt_location');
     try{
@@ -48,7 +59,10 @@ final class Booking{
   static function remind(){
     if(setting('appt_remind')!=='1')return;
     foreach(DB::all("SELECT a.*,l.name,l.contact_name,l.phone,l.email FROM appointments a JOIN leads l ON l.id=a.lead_id WHERE a.status='scheduled' AND a.reminded=0 AND a.start_at BETWEEN NOW() AND NOW()+INTERVAL 70 MINUTE") as $a){
-      DB::update('appointments',['reminded'=>1],'id=?',[$a['id']]);
+      // Claim it first: another worker may be sending the same reminder
+      if(!DB::update('appointments',['reminded'=>1],'id=? AND reminded=0',[$a['id']]))continue;
       $t="Reminder: your ".setting('appt_title','meeting')." with ".setting('company_name')." starts at ".date('h:i A',strtotime($a['start_at'])).".".($a['location']?"\n".$a['location']:'');
-      try{if($a['phone']&&WhatsApp::provider()!=='manual')WhatsApp::send($a['phone'],$t,[],[]);elseif($a['email']&&Mailer::ready())Mailer::send($a['email'],'Reminder: '.setting('appt_title','Meeting').' today',Mailer::html($t),$t);event($a['lead_id'],'sent','Appointment reminder sent','cal');}
-      catch(Throwable $e){logmsg('Reminder: '.$e->getMessage());}}}}
+      $via='';
+      if($a['phone']&&WhatsApp::provider()!=='manual')try{WhatsApp::send($a['phone'],$t,[],[]);$via='WhatsApp';}catch(Throwable $e){logmsg('Reminder: '.$e->getMessage());}
+      if(!$via&&$a['email']&&Mailer::ready())try{Mailer::send($a['email'],'Reminder: '.setting('appt_title','Meeting').' today',Mailer::html($t),$t);$via='email';}catch(Throwable $e){logmsg('Reminder: '.$e->getMessage());}
+      event($a['lead_id'],$via?'sent':'note',$via?'Appointment reminder sent by '.$via:'Appointment reminder could not be sent (no email or WhatsApp connection)','cal');}}}

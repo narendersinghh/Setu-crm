@@ -27,7 +27,7 @@ final class Trace{
         DB::update('leads',['progress_msg'=>mb_substr($label.' · '.$w,0,180)],'id=?',[$lead]);
         if($sid)DB::update('job_steps',['detail'=>'Waiting for the AI to answer · '.$w.($s>120?' – slower than usual; the provider may be busy':'')],'id=?',[$sid]);
         if($job)DB::q("UPDATE jobs SET locked_at=NOW() WHERE id=? AND status='running'",[$job]);
-        return (bool)DB::val('SELECT abort_flag FROM leads WHERE id=?',[$lead]);}
+        return (bool)DB::val('SELECT abort_flag FROM leads WHERE id=?',[$lead])||Queue::cancelled($job);}
       catch(Throwable $e){return false;}};}
   // Steps of the latest runs of a lead + totals
   static function view($lid,$limit=150){

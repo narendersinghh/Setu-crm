@@ -25,7 +25,10 @@ final class Mailer{
   // Fill server settings for known mailboxes (cPanel: mail.<your domain>)
   static function preset($k){
     $p=self::providers()[$k]??null;if(!$p||$k==='custom')return;
-    if(in_array($k,['ses','cpanel'],true)&&setting('smtp_host')!=='')return;
+    // The separate login is only used (and shown) for custom servers and SES: an old one must not be sent to another mailbox
+    if($k!=='ses')Settings::set('smtp_user','');
+    $others=array_filter(array_map(fn($x)=>$x[1],array_diff_key(self::providers(),[$k=>1])));
+    if(in_array($k,['ses','cpanel'],true)&&setting('smtp_host')!==''&&!in_array(setting('smtp_host'),$others,true))return;
     $host=$k==='cpanel'?'mail.'.substr(strrchr(setting('from_email'),'@')?:'@','1'):$p[1];
     Settings::many(['smtp_host'=>$host,'smtp_port'=>$p[2],'smtp_secure'=>$p[3]]);}
   static function mode(){$m=setting('mail_transport','php');return in_array($m,['php','api','smtp'],true)?$m:'php';}
@@ -71,6 +74,8 @@ final class Mailer{
       if(!$ok)throw new Exception('Your hosting did not accept the email (PHP mail is disabled or the From email is not allowed). Set the From email to a mailbox on your own domain, or connect an email service in Settings → Messaging → Email. ('.$e->getMessage().')');}
     Usage::log('email',$m->Mailer);
     return $m->getLastMessageID();}
+  // "Name" <address> with the name quoted (commas in company names)
+  private static function addr($name,$from){return $name?'"'.addcslashes($name,'"\\').'" <'.$from.'>':$from;}
   // Send through the chosen service's HTTPS API with only its API key
   private static function api($to,$subject,$html,$text,$files,$hd=[]){
     $k=setting('mail_api');$key=setting('mail_api_key');$from=self::from();$name=setting('from_name',setting('company_name'));$rt=setting('reply_to');$bcc=setting('bcc_email');
@@ -80,15 +85,15 @@ final class Mailer{
       case 'brevo':$r=$j('https://api.brevo.com/v3/smtp/email',['sender'=>['email'=>$from,'name'=>$name],'to'=>[['email'=>$to]],'subject'=>$subject,'htmlContent'=>$html,'textContent'=>$text]+($rt?['replyTo'=>['email'=>$rt]]:[])+($hd?['headers'=>$hd]:[])+($bcc?['bcc'=>[['email'=>$bcc]]]:[])+($att?['attachment'=>array_map(fn($a)=>['name'=>$a['name'],'content'=>$a['b64']],$att)]:[]),['api-key: '.$key,'Accept: application/json']);$id=$r['data']['messageId']??'';break;
       case 'sendgrid':$r=$j('https://api.sendgrid.com/v3/mail/send',['personalizations'=>[['to'=>[['email'=>$to]]]+($bcc?['bcc'=>[['email'=>$bcc]]]:[])],'from'=>['email'=>$from,'name'=>$name],'subject'=>$subject,'content'=>[['type'=>'text/plain','value'=>$text],['type'=>'text/html','value'=>$html]]]+($rt?['reply_to'=>['email'=>$rt]]:[])+($hd?['headers'=>$hd]:[])+($att?['attachments'=>array_map(fn($a)=>['content'=>$a['b64'],'filename'=>$a['name'],'type'=>$a['type']],$att)]:[]),['Authorization: Bearer '.$key]);$id='sg-'.md5($to.microtime());break;
       case 'mailjet':$r=http_json('https://api.mailjet.com/v3.1/send',['json'=>['Messages'=>[['From'=>['Email'=>$from,'Name'=>$name],'To'=>[['Email'=>$to]],'Subject'=>$subject,'TextPart'=>$text,'HTMLPart'=>$html]+($rt?['ReplyTo'=>['Email'=>$rt]]:[])+($hd?['Headers'=>$hd]:[])+($bcc?['Bcc'=>[['Email'=>$bcc]]]:[])+($att?['Attachments'=>array_map(fn($a)=>['ContentType'=>$a['type'],'Filename'=>$a['name'],'Base64Content'=>$a['b64']],$att)]:[])]],'headers'=>['Authorization: Basic '.base64_encode($key.':'.setting('mail_api_secret'))],'timeout'=>60]);$id=$r['data']['Messages'][0]['To'][0]['MessageID']??'';break;
-      case 'postmark':$r=$j('https://api.postmarkapp.com/email',['From'=>$name?$name.' <'.$from.'>':$from,'To'=>$to,'Subject'=>$subject,'HtmlBody'=>$html,'TextBody'=>$text,'MessageStream'=>'outbound']+($rt?['ReplyTo'=>$rt]:[])+($hd?['Headers'=>array_map(fn($k,$v)=>['Name'=>$k,'Value'=>$v],array_keys($hd),$hd)]:[])+($bcc?['Bcc'=>$bcc]:[])+($att?['Attachments'=>array_map(fn($a)=>['Name'=>$a['name'],'Content'=>$a['b64'],'ContentType'=>$a['type']],$att)]:[]),['X-Postmark-Server-Token: '.$key,'Accept: application/json']);$id=$r['data']['MessageID']??'';break;
-      case 'resend':$r=$j('https://api.resend.com/emails',['from'=>$name?$name.' <'.$from.'>':$from,'to'=>[$to],'subject'=>$subject,'html'=>$html,'text'=>$text]+($rt?['reply_to'=>$rt]:[])+($hd?['headers'=>$hd]:[])+($bcc?['bcc'=>[$bcc]]:[])+($att?['attachments'=>array_map(fn($a)=>['filename'=>$a['name'],'content'=>$a['b64']],$att)]:[]),['Authorization: Bearer '.$key]);$id=$r['data']['id']??'';break;
+      case 'postmark':$r=$j('https://api.postmarkapp.com/email',['From'=>self::addr($name,$from),'To'=>$to,'Subject'=>$subject,'HtmlBody'=>$html,'TextBody'=>$text,'MessageStream'=>'outbound']+($rt?['ReplyTo'=>$rt]:[])+($hd?['Headers'=>array_map(fn($k,$v)=>['Name'=>$k,'Value'=>$v],array_keys($hd),$hd)]:[])+($bcc?['Bcc'=>$bcc]:[])+($att?['Attachments'=>array_map(fn($a)=>['Name'=>$a['name'],'Content'=>$a['b64'],'ContentType'=>$a['type']],$att)]:[]),['X-Postmark-Server-Token: '.$key,'Accept: application/json']);$id=$r['data']['MessageID']??'';break;
+      case 'resend':$r=$j('https://api.resend.com/emails',['from'=>self::addr($name,$from),'to'=>[$to],'subject'=>$subject,'html'=>$html,'text'=>$text]+($rt?['reply_to'=>$rt]:[])+($hd?['headers'=>$hd]:[])+($bcc?['bcc'=>[$bcc]]:[])+($att?['attachments'=>array_map(fn($a)=>['filename'=>$a['name'],'content'=>$a['b64']],$att)]:[]),['Authorization: Bearer '.$key]);$id=$r['data']['id']??'';break;
       case 'zeptomail':$r=$j('https://api.zeptomail.'.(['com'=>'com','eu'=>'eu'][setting('mail_api_region')]??'in').'/v1.1/email',['from'=>['address'=>$from,'name'=>$name],'to'=>[['email_address'=>['address'=>$to]]],'subject'=>$subject,'htmlbody'=>$html,'textbody'=>$text]+($rt?['reply_to'=>[['address'=>$rt]]]:[])+($hd?['mime_headers'=>$hd]:[])+($bcc?['bcc'=>[['email_address'=>['address'=>$bcc]]]]:[])+($att?['attachments'=>array_map(fn($a)=>['content'=>$a['b64'],'mime_type'=>$a['type'],'name'=>$a['name']],$att)]:[]),['Authorization: '.(stripos($key,'zoho-enczapikey')===0?$key:'Zoho-enczapikey '.$key)]);$id=$r['data']['request_id']??'';break;
       case 'mailgun':
-        $f=['from'=>$name?$name.' <'.$from.'>':$from,'to'=>$to,'subject'=>$subject,'html'=>$html,'text'=>$text]+($rt?['h:Reply-To'=>$rt]:[])+($bcc?['bcc'=>$bcc]:[]);foreach($hd as $hk=>$hv)$f['h:'.$hk]=$hv;
+        $f=['from'=>self::addr($name,$from),'to'=>$to,'subject'=>$subject,'html'=>$html,'text'=>$text]+($rt?['h:Reply-To'=>$rt]:[])+($bcc?['bcc'=>$bcc]:[]);foreach($hd as $hk=>$hv)$f['h:'.$hk]=$hv;
         $n=0;foreach($files as $fn=>$path)if(is_file($path))$f['attachment'.($n++?'['.$n.']':'')]=new CURLFile($path,mime_content_type($path)?:'application/octet-stream',$fn);
         $r=http_json('https://api.'.(setting('mail_api_region')==='eu'?'eu.':'').'mailgun.net/v3/'.rawurlencode(setting('mail_api_domain')).'/messages',['body'=>$f,'headers'=>['Authorization: Basic '.base64_encode('api:'.$key)],'timeout'=>60]);$id=$r['data']['id']??'';break;
-      case 'smtp2go':$r=$j('https://api.smtp2go.com/v3/email/send',['api_key'=>$key,'sender'=>$name?$name.' <'.$from.'>':$from,'to'=>[$to],'subject'=>$subject,'html_body'=>$html,'text_body'=>$text]+($bcc?['bcc'=>[$bcc]]:[])+(($ch=array_merge($rt?[['header'=>'Reply-To','value'=>$rt]]:[],array_map(fn($k,$v)=>['header'=>$k,'value'=>$v],array_keys($hd),$hd)))?['custom_headers'=>$ch]:[])+($att?['attachments'=>array_map(fn($a)=>['filename'=>$a['name'],'fileblob'=>$a['b64'],'mimetype'=>$a['type']],$att)]:[]),[]);$id=$r['data']['data']['email_id']??'';break;
-      case 'elastic':$r=$j('https://api.elasticemail.com/v4/emails/transactional',['Recipients'=>['To'=>[$to]]+($bcc?['BCC'=>[$bcc]]:[]),'Content'=>['From'=>$name?$name.' <'.$from.'>':$from,'Subject'=>$subject,'Body'=>[['ContentType'=>'HTML','Content'=>$html],['ContentType'=>'PlainText','Content'=>$text]]]+($rt?['ReplyTo'=>$rt]:[])+($hd?['Headers'=>$hd]:[])+($att?['Attachments'=>array_map(fn($a)=>['BinaryContent'=>$a['b64'],'Name'=>$a['name'],'ContentType'=>$a['type']],$att)]:[])],['X-ElasticEmail-ApiKey: '.$key]);$id=$r['data']['MessageID']??'';break;
+      case 'smtp2go':$r=$j('https://api.smtp2go.com/v3/email/send',['api_key'=>$key,'sender'=>self::addr($name,$from),'to'=>[$to],'subject'=>$subject,'html_body'=>$html,'text_body'=>$text]+($bcc?['bcc'=>[$bcc]]:[])+(($ch=array_merge($rt?[['header'=>'Reply-To','value'=>$rt]]:[],array_map(fn($k,$v)=>['header'=>$k,'value'=>$v],array_keys($hd),$hd)))?['custom_headers'=>$ch]:[])+($att?['attachments'=>array_map(fn($a)=>['filename'=>$a['name'],'fileblob'=>$a['b64'],'mimetype'=>$a['type']],$att)]:[]),[]);$id=$r['data']['data']['email_id']??'';break;
+      case 'elastic':$r=$j('https://api.elasticemail.com/v4/emails/transactional',['Recipients'=>['To'=>[$to]]+($bcc?['BCC'=>[$bcc]]:[]),'Content'=>['From'=>self::addr($name,$from),'Subject'=>$subject,'Body'=>[['ContentType'=>'HTML','Content'=>$html],['ContentType'=>'PlainText','Content'=>$text]]]+($rt?['ReplyTo'=>$rt]:[])+($hd?['Headers'=>$hd]:[])+($att?['Attachments'=>array_map(fn($a)=>['BinaryContent'=>$a['b64'],'Name'=>$a['name'],'ContentType'=>$a['type']],$att)]:[])],['X-ElasticEmail-ApiKey: '.$key]);$id=$r['data']['MessageID']??'';break;
       default:throw new Exception('Choose your email service in Settings → Messaging → Email.');}
     $ok=$r['code']>=200&&$r['code']<300&&!($k==='smtp2go'&&!empty($r['data']['data']['error']));
     Usage::log('email','api_'.$k,1,0,0,null,!$ok);
@@ -107,17 +112,24 @@ final class Mailer{
     $fp=@stream_socket_client(($port===993?'ssl://':'tcp://').$host.':'.$port,$en,$es,20);
     if(!$fp)throw new Exception('Could not connect to the inbox ('.$host.':'.$port.'): '.$es);
     stream_set_timeout($fp,40);$n=0;
-    $cmd=function($c)use($fp,&$n){$tag='A'.(++$n);fwrite($fp,$tag.' '.$c."\r\n");$out='';while(($l=fgets($fp))!==false){$out.=$l;if(strpos($l,$tag.' ')===0)break;}return $out;};
+    // Message contents arrive as "{bytes}" literals and are read by length, so text inside an email can never end the answer early
+    $cmd=function($c)use($fp,&$n){$tag='SETU'.(++$n).'X';fwrite($fp,$tag.' '.$c."\r\n");$out='';
+      while(($l=fgets($fp))!==false){$out.=$l;if(strpos($l,$tag.' ')===0)break;
+        if(preg_match('/\{(\d+)\}\r\n$/',$l,$m)){$left=(int)$m[1];while($left>0&&($d=fread($fp,min(65536,$left)))!==false&&$d!==''){$out.=$d;$left-=strlen($d);}if($left>0)break;}}
+      return $out;};
     fgets($fp);
     $q=fn($s)=>'"'.addcslashes($s,'"\\').'"';
     $r=$cmd('LOGIN '.$q(setting('imap_user',setting('smtp_user',setting('from_email')))).' '.$q(setting('imap_pass',setting('smtp_pass'))));
-    if(!preg_match('/^A\d+ OK/m',$r)){fclose($fp);throw new Exception('Inbox login failed – check the IMAP login and password.');}
+    if(!self::tagged($r,'OK')){fclose($fp);throw new Exception('Inbox login failed – check the IMAP login and password.');}
     return [$fp,$cmd];}
-  static function testInbox(){[$fp,$cmd]=self::imap();$r=$cmd('SELECT INBOX');$cmd('LOGOUT');fclose($fp);return preg_match('/\* (\d+) EXISTS/',$r,$m)?(int)$m[1]:0;}
+  // The server's final answer line of a command (missing when the connection dropped)
+  private static function tagged($r,$st='OK|NO|BAD'){return (bool)preg_match('/^SETU\d+X ('.$st.')\b[^\n]*\n?\z/m',$r);}
+  static function testInbox(){[$fp,$cmd]=self::imap();$r=$cmd('SELECT INBOX');if(!self::tagged($r,'OK')){fclose($fp);throw new Exception('The inbox could not be opened.');}$cmd('LOGOUT');fclose($fp);return preg_match('/\* (\d+) EXISTS/',$r,$m)?(int)$m[1]:0;}
   // New messages since the last check (parsed). Remembers the last UID it saw.
   static function fetchNew($max=40){
     [$fp,$cmd]=self::imap();
-    $sel=$cmd('SELECT INBOX');$uv=preg_match('/UIDVALIDITY (\d+)/',$sel,$m)?$m[1]:'';
+    $sel=$cmd('SELECT INBOX');if(!self::tagged($sel,'OK')){fclose($fp);throw new Exception('The inbox could not be opened.');}
+    $uv=preg_match('/UIDVALIDITY (\d+)/',$sel,$m)?$m[1]:'';
     $last=(int)setting('imap_uid','0');if(setting('imap_uidv')!==$uv)$last=0;
     $r=$last?$cmd('UID SEARCH UID '.($last+1).':*'):$cmd('UID SEARCH SINCE '.date('d-M-Y',strtotime('-14 days')));
     $uids=preg_match('/\* SEARCH ([\d ]+)/',$r,$m)?array_map('intval',explode(' ',trim($m[1]))):[];
@@ -125,6 +137,7 @@ final class Mailer{
     $out=[];
     foreach($uids as $uid){
       $raw=$cmd('UID FETCH '.$uid.' (BODY.PEEK[]<0.400000>)');
+      if(!self::tagged($raw))break; // connection dropped: continue from this message next time
       if(preg_match('/\{(\d+)\}\r\n/',$raw,$mm,PREG_OFFSET_CAPTURE)){$msg=substr($raw,$mm[0][1]+strlen($mm[0][0]),(int)$mm[1][0]);$p=self::parse($msg);$p['uid']=$uid;$out[]=$p;}
       $last=max($last,$uid);}
     if($uids||setting('imap_uidv')!==$uv){Settings::set('imap_uid',(string)$last);Settings::set('imap_uidv',$uv);}
@@ -136,11 +149,13 @@ final class Mailer{
     $H=self::headers($h);$body=self::body($H,$b);
     $from=$H['from']??'';preg_match('/<([^>]+)>/',$from,$fm);$addr=strtolower(trim($fm[1]??$from,' "<>'));
     $name=trim(preg_replace('/<[^>]*>/','',$from),' "');
-    return ['from'=>$addr,'from_name'=>$name,'to'=>$H['to']??'','subject'=>$H['subject']??'(no subject)','date'=>($t=strtotime(preg_replace('/^[A-Za-z]{3},\s*/','',$H['date']??'')))?date('Y-m-d H:i:s',$t):date('Y-m-d H:i:s'),'msg_id'=>trim($H['message-id']??''),'in_reply_to'=>trim($H['in-reply-to']??''),'references'=>trim($H['references']??''),'auto'=>isset($H['auto-submitted'])&&stripos($H['auto-submitted'],'no')!==0||stripos($H['precedence']??'','bulk')!==false,'text'=>self::strip($body)];}
+    return ['from'=>$addr,'from_name'=>$name,'to'=>$H['to']??'','subject'=>$H['subject']??'(no subject)','date'=>($t=strtotime(preg_replace('/^[A-Za-z]{3},\s*/','',$H['date']??'')))?date('Y-m-d H:i:s',$t):date('Y-m-d H:i:s'),'msg_id'=>trim($H['message-id']??''),'in_reply_to'=>trim($H['in-reply-to']??''),'references'=>trim($H['references']??''),'auto'=>isset($H['auto-submitted'])&&stripos($H['auto-submitted'],'no')!==0||stripos($H['precedence']??'','bulk')!==false,'bounce'=>(preg_match('/^(mailer-daemon|postmaster)@/',$addr)||stripos($H['content-type']??'','delivery-status')!==false)&&preg_match('/^Action:\s*failed/mi',$raw),'text'=>self::strip($body)];}
   private static function headers($h){
     $o=[];foreach(preg_split("/\r?\n(?![ \t])/",$h) as $l){if(!strpos($l,':'))continue;[$k,$v]=explode(':',$l,2);$k=strtolower(trim($k));$v=trim(preg_replace('/\r?\n[ \t]+/',' ',$v));$o[$k]=in_array($k,['subject','from','to'],true)?self::dec($v):$v;}
     return $o;}
-  private static function dec($v){$d=@iconv_mime_decode($v,ICONV_MIME_DECODE_CONTINUE_ON_ERROR,'UTF-8');return $d!==false?$d:mb_decode_mimeheader($v);}
+  private static function dec($v){
+    if(strpos($v,'=?')===false&&mb_check_encoding($v,'UTF-8'))return $v;
+    $d=@iconv_mime_decode($v,ICONV_MIME_DECODE_CONTINUE_ON_ERROR,'UTF-8');return $d!==false?$d:mb_decode_mimeheader($v);}
   private static function body($H,$b){
     $ct=$H['content-type']??'text/plain';
     if(preg_match('~multipart/~i',$ct)&&preg_match('/boundary="?([^";]+)"?/i',$ct,$m)){
@@ -157,11 +172,16 @@ final class Mailer{
     $enc=strtolower($H['content-transfer-encoding']??'');
     if($enc==='base64')$b=base64_decode(preg_replace('/\s+/','',$b));elseif($enc==='quoted-printable')$b=quoted_printable_decode($b);
     $cs=preg_match('/charset="?([^";\s]+)/i',$H['content-type']??'',$m)?strtoupper($m[1]):'UTF-8';
-    if($cs!=='UTF-8'&&$cs!=='US-ASCII'){$c=@mb_convert_encoding($b,'UTF-8',$cs);if($c!==false)$b=$c;}
+    if($cs!=='UTF-8'&&$cs!=='US-ASCII'){
+      // (PHP 8 throws for charsets mbstring does not know, e.g. windows-1256 – iconv knows them)
+      try{$c=@mb_convert_encoding($b,'UTF-8',$cs);}catch(ValueError $e){$c=@iconv($cs,'UTF-8//IGNORE',$b);}
+      if($c!==false&&$c!=='')$b=$c;}
+    // Wrong or missing charset: never pass invalid text to the database
+    if(!mb_check_encoding($b,'UTF-8')){$cut=mb_strcut($b,0,strlen($b),'UTF-8');$b=strlen($b)-strlen($cut)<4&&mb_check_encoding($cut,'UTF-8')?$cut:mb_convert_encoding($b,'UTF-8','Windows-1252');}
     return $b;}
   private static function html2text($h){$h=preg_replace('~<(script|style|head)[^>]*>.*?</\1>~is','',$h);$h=preg_replace('~<blockquote.*$~is','',$h);$h=preg_replace('~<div class="?gmail_quote.*$~is','',$h);$h=preg_replace('~<(br|/p|/div|/li|/tr|/h\d)[^>]*>~i',"\n",$h);return trim(html_entity_decode(strip_tags($h),ENT_QUOTES|ENT_HTML5,'UTF-8'));}
   // Cut the quoted earlier conversation ("On … wrote:", "> …", "-----Original Message-----")
   static function strip($t){
     $t=str_replace("\r\n","\n",(string)$t);
-    foreach(['/^On .{4,200}wrote:\s*$/m','/^-{2,}\s*Original Message\s*-{2,}/mi','/^_{10,}\s*$/m','/^From: .+\nSent: /m','/^\s*>/m'] as $re)if(preg_match($re,$t,$m,PREG_OFFSET_CAPTURE)&&$m[0][1]>0)$t=substr($t,0,$m[0][1]);
+    foreach(['/^On [^\n]{4,200}(?:\n[^\n]{0,200})?wrote:\s*$/m','/^-{2,}\s*Original Message\s*-{2,}/mi','/^_{10,}\s*$/m','/^From: .+\nSent: /m','/^\s*>/m'] as $re)if(preg_match($re,$t,$m,PREG_OFFSET_CAPTURE)&&$m[0][1]>0)$t=substr($t,0,$m[0][1]);
     return trim(preg_replace("/\n{3,}/","\n\n",$t));}}

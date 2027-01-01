@@ -48,24 +48,39 @@ final class Updater{
   static function install($zipf,$tmp){
     $z=new ZipArchive();
     if($z->open($zipf)!==true)throw new Exception('Downloaded file is not a valid zip');
-    $z->extractTo($tmp.'/x');$z->close();
+    if(!$z->extractTo($tmp.'/x')){$z->close();throw new Exception('The update could not be unpacked – check free disk space and permissions of storage/tmp.');}
+    $z->close();
     $dirs=glob($tmp.'/x/*',GLOB_ONLYDIR);
     if(!$dirs||!is_file($dirs[0].'/index.php')||!is_file($dirs[0].'/app/bootstrap.php'))throw new Exception('Package layout not recognised');
     $src=$dirs[0];
     $bk=new ZipArchive();$bkf=STORAGE.'/backups/before-'.APP_VERSION.'-'.date('YmdHis').'.zip';
-    $bk->open($bkf,ZipArchive::CREATE);
-    $n=0;
+    @mkdir(STORAGE.'/backups',0755,true);
+    if($bk->open($bkf,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true)throw new Exception('Cannot write the backup – check permissions of storage/backups.');
+    $todo=[];$old=[];
     $it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::SELF_FIRST);
     foreach($it as $f){
       $rel=str_replace('\\','/',substr($f->getPathname(),strlen($src)+1));
       $top=explode('/',$rel)[0];
       if(in_array($top,self::KEEP,true)||in_array($rel,self::KEEP,true))continue;
       $dst=ROOT.'/'.$rel;
+      // The host may keep its PHP version or redirects in the root .htaccess: install it once, never overwrite it
+      if($rel==='.htaccess'&&is_file($dst))continue;
       if($f->isDir()){if(!is_dir($dst))@mkdir($dst,0755,true);continue;}
-      if(is_file($dst)){if(md5_file($dst)===md5_file($f->getPathname()))continue;$bk->addFile($dst,$rel);}
-      if(!@copy($f->getPathname(),$dst))throw new Exception('Cannot write '.$rel.' – check file permissions');
+      if(is_file($dst)){
+        if(md5_file($dst)===md5_file($f->getPathname()))continue;
+        if(!is_writable($dst))throw new Exception('Cannot write '.$rel.' – check file permissions. Nothing was changed.');
+        // (the contents are added, not the path: a path is only read when the zip is closed)
+        $old[$rel]=(string)file_get_contents($dst);$bk->addFromString($rel,$old[$rel]);}
+      $todo[$rel]=$f->getPathname();}
+    if($old&&!$bk->close())throw new Exception('The backup could not be saved – nothing was changed. Check free disk space.');
+    // Copy only after the backup is complete; on any error put every file back
+    $n=0;$done=[];
+    foreach($todo as $rel=>$from){
+      $done[]=$rel;
+      if(!@copy($from,ROOT.'/'.$rel)){
+        foreach($done as $x)isset($old[$x])?@file_put_contents(ROOT.'/'.$x,$old[$x]):@unlink(ROOT.'/'.$x);
+        self::rrm($tmp);throw new Exception('Cannot write '.$rel.' – the update was undone. Check file permissions and free disk space.');}
       $n++;}
-    $bk->close();
     self::rrm($tmp);
     if(function_exists('opcache_reset'))@opcache_reset();
     Settings::set('update_cache','');

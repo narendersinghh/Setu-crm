@@ -12,9 +12,11 @@ final class Scraper{
     $r=self::fetch($site);
     if($r['code']<200||$r['code']>=400||$r['body']==='')return $res;
     $pages=[$r['body']];
-    if(preg_match_all('~href=["\']([^"\']*(contact|reach|about)[^"\']*)["\']~i',$r['body'],$m)){
-      $link=self::abs($m[1][0],$r['url']);
-      if($link&&parse_url($link,PHP_URL_HOST)===parse_url($r['url'],PHP_URL_HOST)){$c=self::fetch($link);if($c['code']===200)$pages[]=$c['body'];}}
+    if(preg_match_all('~<a\b[^>]*href=["\']([^"\']*(?:contact|reach|about)[^"\']*)["\']~i',$r['body'],$m)){
+      $links=[];
+      foreach($m[1] as $x){$link=self::abs(html_entity_decode($x),$r['url']);if($link&&!preg_match('~\.(css|js|png|jpe?g|svg|webp|pdf)(\?|$)~i',$link)&&parse_url($link,PHP_URL_HOST)===parse_url($r['url'],PHP_URL_HOST))$links[]=$link;}
+      $best=array_values(array_filter($links,fn($x)=>stripos($x,'contact')!==false))[0]??$links[0]??'';
+      if($best){$c=self::fetch($best);if($c['code']===200)$pages[]=$c['body'];}}
     foreach($pages as $h)self::extract($h,$res);
     $res['phones']=array_values(array_unique($res['phones']));
     $res['emails']=array_values(array_unique($res['emails']));
@@ -32,10 +34,13 @@ final class Scraper{
     $res['emails']=array_values(array_filter(array_unique($res['emails']),fn($x)=>filter_var($x,FILTER_VALIDATE_EMAIL)&&!preg_match('~\.(png|jpe?g|gif|webp|svg|css|js)$|example\.|sentry|wixpress|domain\.com|yourdomain|email\.com|@2x|godaddy~i',$x)));
     foreach(['facebook'=>'facebook\.com','instagram'=>'instagram\.com','linkedin'=>'linkedin\.com','youtube'=>'youtube\.com','twitter'=>'(?:twitter|x)\.com'] as $k=>$p)if(empty($res['socials'][$k])&&preg_match('~https?://(?:www\.)?'.$p.'/[^"\'\s<>]+~i',$h,$m)&&!preg_match('~sharer|share\?|intent/~i',$m[0]))$res['socials'][$k]=$m[0];}
   static function abs($href,$base){
-    if(preg_match('~^(mailto|tel|javascript|#)~i',$href))return '';
+    $href=trim((string)$href);
+    // Empty, #anchor and every non-web link (mailto:, tel:, whatsapp:, sms:, javascript: …)
+    if($href===''||$href[0]==='#'||preg_match('~^(?!https?:)[a-z][a-z0-9+.-]*:~i',$href))return '';
     if(preg_match('~^https?://~i',$href))return $href;
-    $b=parse_url($base);
-    $root=$b['scheme'].'://'.$b['host'];
+    $b=parse_url($base);if(empty($b['host']))return '';
+    $root=$b['scheme'].'://'.$b['host'].(isset($b['port'])?':'.$b['port']:'');$path=$b['path']??'/';
     if(strpos($href,'//')===0)return $b['scheme'].':'.$href;
     if($href[0]==='/')return $root.$href;
-    return rtrim($root.dirname($b['path']??'/'),'/').'/'.$href;}}
+    if($href[0]==='?')return $root.$path.$href;
+    return $root.preg_replace('~[^/]*$~','',$path).$href;}}

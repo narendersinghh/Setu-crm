@@ -35,7 +35,7 @@ final class Maps{
   static function item($p){
     $city='';
     foreach($p['addressComponents']??[] as $c)if(in_array('locality',$c['types']??[],true)){$city=$c['longText'];break;}
-    return ['place_id'=>$p['id'],'name'=>$p['displayName']['text']??'','category'=>$p['primaryTypeDisplayName']['text']??str_replace('_',' ',$p['types'][0]??''),'address'=>$p['formattedAddress']??'','city'=>$city,'phone'=>$p['internationalPhoneNumber']??$p['nationalPhoneNumber']??'','website'=>$p['websiteUri']??'','rating'=>$p['rating']??null,'reviews'=>$p['userRatingCount']??0,'maps_url'=>$p['googleMapsUri']??'','lat'=>$p['location']['latitude']??null,'lng'=>$p['location']['longitude']??null,'raw'=>['photos'=>count($p['photos']??[]),'hours'=>$p['regularOpeningHours']['weekdayDescriptions']??[],'status'=>$p['businessStatus']??'','description'=>$p['editorialSummary']['text']??'','types'=>$p['types']??[]]];}
+    return ['place_id'=>$p['id'],'name'=>$p['displayName']['text']??'','category'=>$p['primaryTypeDisplayName']['text']??str_replace('_',' ',$p['types'][0]??''),'address'=>$p['formattedAddress']??'','city'=>$city,'phone'=>$p['internationalPhoneNumber']??$p['nationalPhoneNumber']??'','website'=>$p['websiteUri']??'','rating'=>$p['rating']??null,'reviews'=>$p['userRatingCount']??0,'maps_url'=>$p['googleMapsUri']??'','lat'=>$p['location']['latitude']??null,'lng'=>$p['location']['longitude']??null,'raw'=>['phone'=>!empty($p['internationalPhoneNumber'])||!empty($p['nationalPhoneNumber']),'photos'=>count($p['photos']??[]),'hours'=>$p['regularOpeningHours']['weekdayDescriptions']??[],'status'=>$p['businessStatus']??'','description'=>$p['editorialSummary']['text']??'','types'=>$p['types']??[],'src'=>'places']];}
   // Readable Google error with the exact reason code and how to fix it
   static function gerr($r){
     $e=$r['data']['error']??[];
@@ -68,10 +68,10 @@ final class Maps{
     if($r['code']!==200||!empty($r['data']['error'])){
       if(!empty($r['data']['error'])&&stripos($r['data']['error'],"hasn't returned any results")!==false)return ['items'=>[],'next'=>null];
       throw new Exception('SerpAPI error: '.($r['data']['error']??$r['error']?:$r['code']));}
-    $out=[];
+    $out=[]; // photos / hours are often left out of SerpAPI results: null = not known, so the audit says nothing about them
     foreach($r['data']['local_results']??[] as $p){
       $addr=$p['address']??'';
       $parts=array_map('trim',explode(',',$addr));
-      $out[]=['place_id'=>$p['place_id']??md5(($p['title']??'').$addr),'name'=>$p['title']??'','category'=>$p['type']??'','address'=>$addr,'city'=>count($parts)>=2?preg_replace('/\s*\d{5,6}$/','',$parts[count($parts)-2]):'','phone'=>$p['phone']??'','website'=>$p['website']??'','rating'=>$p['rating']??null,'reviews'=>$p['reviews']??0,'maps_url'=>isset($p['place_id'])?'https://www.google.com/maps/place/?q=place_id:'.$p['place_id']:'','lat'=>$p['gps_coordinates']['latitude']??null,'lng'=>$p['gps_coordinates']['longitude']??null,'raw'=>['photos'=>(int)($p['photos_count']??0),'hours'=>$p['operating_hours']??[],'status'=>!empty($p['permanently_closed'])?'CLOSED_PERMANENTLY':'OPERATIONAL','description'=>$p['description']??'','types'=>$p['types']??[]]];}
+      $out[]=['place_id'=>$p['place_id']??md5(($p['title']??'').$addr),'name'=>$p['title']??'','category'=>$p['type']??'','address'=>$addr,'city'=>count($parts)>=2?preg_replace('/\s*\d{5,6}$/','',$parts[count($parts)-2]):'','phone'=>$p['phone']??'','website'=>$p['website']??'','rating'=>$p['rating']??null,'reviews'=>$p['reviews']??0,'maps_url'=>isset($p['place_id'])?'https://www.google.com/maps/place/?q=place_id:'.$p['place_id']:'','lat'=>$p['gps_coordinates']['latitude']??null,'lng'=>$p['gps_coordinates']['longitude']??null,'raw'=>['phone'=>!empty($p['phone']),'photos'=>isset($p['photos_count'])?(int)$p['photos_count']:null,'hours'=>$p['operating_hours']??null,'status'=>!empty($p['permanently_closed'])?'CLOSED_PERMANENTLY':'OPERATIONAL','description'=>$p['description']??'','types'=>$p['types']??[],'src'=>'serpapi']];}
     $more=count($out)>=20&&$start<100;
     return ['items'=>$out,'next'=>$more?(string)($start+20):null];}}

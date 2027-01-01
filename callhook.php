@@ -9,4 +9,5 @@ if(!$t&&is_array($d)){$m=$d['call']['metadata']['hook']??($d['metadata']['hook']
 $call=$t?DB::row('SELECT * FROM calls WHERE token=?',[$t]):null;
 if(!$call){http_response_code(404);exit('Unknown call');}
 if(is_array($d))try{Voice::webhook($call,$d);}catch(Throwable $e){logmsg('Call webhook: '.$e->getMessage());}
+register_shutdown_function(['Cron','kick']);
 json_out(['ok'=>true]);
