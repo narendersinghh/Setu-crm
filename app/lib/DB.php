@@ -4,7 +4,10 @@ final class DB{
   static function pdo(){
     if(!self::$p){
       $c=$GLOBALS['CFG']['db'];
-      self::$p=new PDO('mysql:host='.$c['host'].';port='.($c['port']??3306).';dbname='.$c['name'].';charset=utf8mb4',$c['user'],$c['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+      // Shared hosts refuse connections for a moment when many arrive together: try again before giving up (wrong login or database name fails at once)
+      foreach([100,250,500,900,0] as $wait){
+        try{self::$p=new PDO('mysql:host='.$c['host'].';port='.($c['port']??3306).';dbname='.$c['name'].';charset=utf8mb4',$c['user'],$c['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);break;}
+        catch(PDOException $e){if(!$wait||in_array((int)$e->getCode(),[1044,1045,1049,1698],true))throw $e;usleep($wait*1000);}}
       // Match the connection collation to the database so text comparisons never mix collations (MySQL error 1267)
       $col=(string)self::$p->query('SELECT @@collation_database')->fetchColumn();
       if(preg_match('/^utf8mb4_[a-z0-9_]+$/',$col))self::$p->exec("SET NAMES utf8mb4 COLLATE $col");}

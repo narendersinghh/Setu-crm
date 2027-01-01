@@ -1,8 +1,17 @@
-# Setu – Leads, Audits & CRM for agencies
+# Setu – find local businesses, pitch them, win them
 
-Setu ("bridge") finds businesses on **Google Maps**, audits their **website** and **Google Business Profile**, writes a premium **AI audit report** as a beautifully designed PDF, sends it on **Email and WhatsApp** (PDF attached), and then runs your sales follow-up as a **CRM** with lead capture, **automations**, **AI voice calls** and **appointment booking**.
+**Setu** ("bridge") is a self-hosted prospecting tool and CRM for web and marketing agencies. It finds businesses on **Google Maps**, checks their **website** and **Google Business Profile**, writes a ready-to-send **audit report** or **website proposal** in your own branding, sends it by **WhatsApp and email**, and follows up until the deal is won.
 
-Built for **shared hosting** (cPanel / Hostinger / any PHP host): plain PHP 8 + MySQL, no framework, no Node, no Composer needed on the server. PDF (dompdf) and email (PHPMailer) libraries are bundled in `app/vendor`.
+## How it works
+1. **Search** – type an industry and a city. Setu collects the businesses and sorts them into industries.
+2. **Pitch** – no website: send a website proposal. Has a website: send an audit report with the problems, the opportunities and what fixing them is worth.
+3. **Follow up** – replies, calls, meetings and reminders stay in one CRM, with automations for the routine work.
+
+## Highlights
+- Four report designs and a library of proposals, all in your logo, colours and fonts
+- Works with the AI provider you choose, using your own key
+- Light and neutral dark mode, comfortable on desktop and phone
+- Runs on ordinary **shared hosting** (cPanel, Hostinger or any PHP host): plain PHP 8 + MySQL, no framework, no Node, no Composer on the server. The PDF (dompdf) and email (PHPMailer) libraries are bundled in `app/vendor`.
 
 ## Features
 **Prospecting**
@@ -15,10 +24,10 @@ Built for **shared hosting** (cPanel / Hostinger / any PHP host): plain PHP 8 + 
 - **AI proposals** – your connected AI writes the proposal for an industry or a single business; Setu designs it with your logo, colours and fonts from Settings → Brand.
 - **Send pitch** – for one business or a list: audit, proposal or both; which proposal; which report design; WhatsApp and / or email; own message, with a live preview. Without a WhatsApp API the messages wait in **WhatsApp to send**.
 - **Report designs** – Classic slides, Magazine, Scorecard, Simple & friendly. Set a default, choose per list, or change it later on the lead page.
-- **Connect AI tools (MCP)** – Settings → Prospecting → Connect AI tools: Claude, ChatGPT, Cursor and others can search Maps, create audits and prepare pitches with a key you control.
+- **Connect AI tools (MCP)** – Settings → Prospecting → Connect AI tools: any AI assistant that supports MCP can search Maps, create audits and prepare pitches with a key you control.
 - **Deep audit** – ~45 website checks in 8 areas (technical, performance, on-page SEO, content, conversion, local SEO, trust, social: SSL expiry, redirects, broken links, inner-page crawl, image weight, render-blocking files, schema, NAP consistency, domain age, optional PageSpeed/Core Web Vitals) plus a Google Maps audit benchmarked against competitors.
 - **Premium AI reports** – branded web page and PDF in plain language: what holds the business back, Google Maps and website opportunities, competitors, market gap with search phrases, marketing ideas, price against new customers needed, 90-day plan, quick wins and sources. Technical checks stay in one compact section. Built-in illustrations in your brand colours, or **upload your own doodles/cartoons per section and per prompt**.
-- **Fast bulk reports** – with any AI provider a parallel engine writes several reports at once (default 5), streaming each with live progress and saving each the moment it is done; rate limits are retried automatically. Optional 'Cheapest' mode sends a Claude run as one Message Batch (50% off). Market research is shared per business type & city.
+- **Fast bulk reports** – with any AI provider a parallel engine writes several reports at once (default 5), streaming each with live progress and saving each the moment it is done; rate limits are retried automatically. An optional 'Cheapest' mode sends the reports as one discounted batch with providers that support it. Market research is shared per business type & city.
 - **Live progress & abort** – every audit/report shows its % and current step; stop one item or everything from the **Activity** panel. Stuck steps time out with a clear error.
 - **Outreach** – email with the PDF attached; WhatsApp Cloud API uploads the PDF as a real attachment (no link). Manual mode shares the PDF straight into WhatsApp on mobile.
 
@@ -36,10 +45,10 @@ Built for **shared hosting** (cPanel / Hostinger / any PHP host): plain PHP 8 + 
 - **API Usage & Costs** – counts every AI (tokens per model), Google Places, SerpAPI, PageSpeed, WhatsApp, AI voice (Sarvam, Bland, Vapi, Retell), email and Google Calendar call. Shows free limits, month-end projection, estimated cost (USD and your currency) and warns before you go over a free tier. Prices are editable.
 - **Google Calendar (optional)** – bookings stay in Setu; when connected, busy times in Google block slots, each booking becomes a calendar event with a Meet link and invite, cancellations remove it.
 - **Email** – PHP mail by default (works on shared hosting); SMTP optional for better delivery, with ready-made settings for Brevo, Mailjet, SendGrid, Mailgun, Amazon SES, ZeptoMail, Postmark, Resend, SMTP2GO, Elastic Email, Gmail, Zoho, Microsoft 365 and Hostinger (paste the SMTP key / API key as the password).
-- AI Connection (Claude, ChatGPT, OpenRouter, Gemini, Groq, DeepSeek, custom), automatic background scheduler (no cron needed), one-click GitHub updates (Releases only or Latest commit), configurable currency (default INR).
+- AI Connection (choose from the major AI providers or add your own), automatic background scheduler (no cron needed), one-click GitHub updates (Releases only or Latest commit), configurable currency (default INR).
 
 ## Audit report delivery
-Settings → Prospecting → **Report delivery**: send businesses an **online report link** (a branded web page with Download PDF, WhatsApp and Book-a-call buttons), a **PDF attachment**, or **both**. PDFs are made by the free built-in engine – no external service needed. Before writing, the AI runs a research step (live web search with Claude) and the report lists its sources.
+Settings → Prospecting → **Report delivery**: send businesses an **online report link** (a branded web page with Download PDF, WhatsApp and Book-a-call buttons), a **PDF attachment**, or **both**. PDFs are made by the free built-in engine – no external service needed. Before writing, the AI runs a research step (live web search with providers that support it) and the report lists its sources.
 
 ## Lead capture – which method?
 Use **one** method per form:
@@ -69,9 +78,9 @@ Each step is a separate short job, so strict `max_execution_time` limits are fin
 ## Releasing an update
 Repository: https://github.com/narendersinghh/Setu-crm
 1. Commit your changes to the update branch (default `main`, configurable in Updates).
-2. Bump `VERSION` and `version.json` (`{"version":"1.0.1","date":"…","notes":["…"]}`).
-3. Publish a GitHub release with the same tag (e.g. `v1.0.1`). Sites on **Releases only** (default) see it then; sites on **Latest commit** see every push.
-4. For database changes add `app/migrations/002_xxx.php` returning an array of SQL statements. It runs automatically after an update.
+2. Bump `VERSION` and `version.json` (`{"version":"1.2.0","date":"…","notes":["…"]}`).
+3. Publish a GitHub release with the same tag (e.g. `v1.2.0`). Sites on **Releases only** (default) see it then; sites on **Latest commit** see every push.
+4. For database changes add `app/migrations/013_xxx.php` (next free number) returning an array of SQL statements. It runs automatically after an update.
 Installed sites show a **New** badge on Updates and can update with one click. For a private repository, add a read-only GitHub token in the Updates tab.
 
 ## Structure
