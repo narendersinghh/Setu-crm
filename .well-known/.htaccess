@@ -1,0 +1,5 @@
+# AI tools look here to find out how to sign in to Setu (see setu.php). Other files in this folder are not touched
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^(oauth-protected-resource|oauth-authorization-server|openid-configuration)(/.*)?$ setu.php?meta=$1 [L]
+</IfModule>

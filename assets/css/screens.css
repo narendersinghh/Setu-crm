@@ -164,3 +164,8 @@ code{color:var(--ink);word-break:normal;overflow-wrap:break-word}.vars code{colo
 @media(min-width:1241px) and (max-width:1360px){.tbl.lt .ctc>*{max-width:176px}.tbl.ld .ctc span{max-width:172px}}
 @media(max-width:700px){.aic-r label:first-child:not(.grow){flex:1 1 100%}}
 @media(min-width:1175px) and (max-width:1240px){.tbl.lt .ctc>*{max-width:168px}.tbl.ld .ctc span{max-width:166px}}
+/* Allow screen for AI tools */
+.alw{min-height:100vh;display:grid;place-items:center;padding:24px 16px}.alw .card{width:100%;max-width:480px;margin:0;padding:28px}.alw h1{font-size:22px;line-height:1.3;margin:0 0 6px;text-align:center;overflow-wrap:anywhere}.alw p.muted{text-align:center;margin:0 0 18px}.alw .hint{text-align:center;margin:14px 0 0}
+.alw-t{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:18px}.alw-t img{width:52px;height:52px;border-radius:14px}.alw-t .hi{width:52px;height:52px;border-radius:14px;margin:0}.alw-t .hi .ic{width:26px;height:26px}.alw-t i{width:34px;border-top:2px dashed var(--line)}
+.alw-b{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:20px}.alw-b .btn{justify-content:center;padding-top:11px;padding-bottom:11px}
+.mcpa .copy input{font-size:15px;font-weight:600}

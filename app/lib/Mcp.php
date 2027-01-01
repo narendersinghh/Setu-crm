@@ -25,12 +25,12 @@ final class Mcp{
       $v=trim(preg_replace('/^\s*Bearer\s+/i','',(string)$v));if(strncmp($v,'setu_',5)===0)return $v;}
     return '';}
   private static function auth(){
-    $k=self::given();$r=null;
+    $k=self::given();$r=null;$ad=(bool)preg_match('/^setu_a_[a-f0-9]{64}$/',$k);if($ad)$r=McpLogin::find($k);
     if(preg_match('/^setu_[a-f0-9]{64}$/',$k))$r=DB::row('SELECT k.*,u.active,u.role FROM api_keys k LEFT JOIN users u ON u.id=k.user_id WHERE k.hash=?',[hash('sha256',$k)]);
     if(!$r){
-      if($k!==''&&!throttle('mcp:'.ip_key(),20,15))self::out(429,self::err(null,-32000,'Too many wrong keys. Try again in 15 minutes.'),['Retry-After: 900']);
-      self::out(401,self::err(null,-32001,$k===''?'A Setu key is required. Create one in Setu: Settings → Connections → MCP for AI tools, and send it as "Authorization: Bearer setu_…".':'This Setu key is not valid. It may have been deleted – create a new one in Setu: Settings → Connections → MCP for AI tools.'),['WWW-Authenticate: Bearer']);}
-    if(!$r['active']||!in_array($r['role'],['super','admin'],true))self::out(401,self::err(null,-32001,'This key does not work any more: its owner is no longer an active admin in Setu.'),['WWW-Authenticate: Bearer']);
+      if($k!==''&&!$ad&&!throttle('mcp:'.ip_key(),20,15))self::out(429,self::err(null,-32000,'Too many wrong keys. Try again in 15 minutes.'),['Retry-After: 900']);
+      self::out(401,self::err(null,-32001,$k===''?'Sign in to Setu first: choose Connect or Authenticate in your AI tool and press Allow.':'This sign-in or key is not valid any more. Connect Setu again in your AI tool.'),[McpLogin::challenge($k!=='')]);}
+    if(!$r['active']||!in_array($r['role'],['super','admin'],true))self::out(401,self::err(null,-32001,'This key does not work any more: its owner is no longer an active admin in Setu.'),[McpLogin::challenge(true)]);
     if(!throttle('mcpk:'.$r['id'],120,1))self::out(429,self::err(null,-32000,'Too many requests. Wait a minute and try again.'),['Retry-After: 60']);
     DB::q('UPDATE api_keys SET last_used=NOW() WHERE id=?',[$r['id']]);
     $r['scopes']=explode(',',$r['scopes']);self::$key=$r;
