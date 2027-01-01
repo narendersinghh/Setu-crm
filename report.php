@@ -5,12 +5,12 @@ $staff=!empty($_SESSION['uid']);
 session_write_close();
 $t=preg_replace('/[^a-f0-9]/','',$_GET['t']??$_GET['proposal']??'');
 $r=$t?DB::row('SELECT * FROM reports WHERE token=?',[$t]):null;
-if(!$r){http_response_code(404);exit('Report not found');}
+if(!$r)PublicPage::gone('This report is not available any more','Contact us and we will send you a new link.');
 header('X-Robots-Tag: noindex');
 if(isset($_GET['proposal'])){
   // Links of messages sent before the proposal library
   $l=DB::row('SELECT * FROM leads WHERE id=?',[$r['lead_id']]);$p=$l?Proposal::forLead($l):null;
-  if(!$p){http_response_code(404);exit('Not found');}redirect(Proposal::link($l,$p,true));}
+  if(!$p)PublicPage::gone('This proposal is not available any more','Contact us and we will send you a new link.');redirect(Proposal::link($l,$p,true));}
 $l=DB::row('SELECT * FROM leads WHERE id=?',[$r['lead_id']]);
 // Count only real external views (not your team, bots or link previews)
 $bot=preg_match('~bot|crawl|spider|facebookexternalhit|WhatsApp|preview|curl|wget|python|Headless~i',$_SERVER['HTTP_USER_AGENT']??'');
@@ -20,12 +20,12 @@ if(!$staff&&!$bot){
 $mode=report_mode();
 $wantPdf=isset($_GET['dl'])||isset($_GET['pdf'])||($mode==='pdf'&&!isset($_GET['web']));
 if($wantPdf&&($mode!=='link'||$staff)){
-  $f=Report::pdfFile($r);if(!$f){http_response_code(404);exit('Report not available');}
+  $f=Report::pdfFile($r);if(!$f)PublicPage::gone('This report cannot be opened right now','Please try again later, or contact us for a new link.');
   header('Content-Type: application/pdf');
   header('Content-Disposition: '.(isset($_GET['dl'])?'attachment':'inline').'; filename="Audit-Report-'.preg_replace('/[^a-z0-9]+/i','-',$l['name']??'report').'.pdf"');
   header('Content-Length: '.filesize($f));readfile($f);Cron::kick();exit;}
 // Online report in the chosen design (staff can try another look with &design=…)
 $k=ReportData::design($staff&&isset($_GET['design'])?(string)$_GET['design']:($r['design']?:(string)$l['report_design']));
-$html=Report::webHtml($r,$k);if(!$html){http_response_code(404);exit('Report not available');}
+$html=Report::webHtml($r,$k);if(!$html)PublicPage::gone('This report cannot be opened right now','Please try again later, or contact us for a new link.');
 echo PublicPage::wrap($html,'Growth audit for '.$l['name'],[['Download PDF',$mode!=='link'?'report.php?t='.$t.'&dl=1':'',0],['WhatsApp us',PublicPage::wa('Hi, I read the growth audit for '.$l['name'].'.'),0],[setting('report_cta','Book a free strategy call'),Booking::link($l),1]],strpos($html,'class="slide')!==false);
 Cron::kick();

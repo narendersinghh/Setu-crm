@@ -1,5 +1,5 @@
 <?php
-$title='AI Connection';
+$title='AI';$subtitle='Who writes your reports and proposals';
 $P=AI::providers();
 if(is_post()){
   $p=$_POST['p']??'';

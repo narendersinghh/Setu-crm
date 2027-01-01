@@ -18,17 +18,17 @@ function csrf(){if(empty($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_byt
 function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().'">';}
 function csrf_check(){
   $t=$_POST['_csrf']??$_SERVER['HTTP_X_CSRF']??'';
-  if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
+  if(!hash_equals(csrf(),(string)$t)){if(strpos($_SERVER['HTTP_ACCEPT']??'','text/html')===false||isset($_SERVER['HTTP_X_CSRF'])){http_response_code(419);exit('Session expired. Go back and refresh the page.');}PublicPage::gone('You were signed out for safety','This page was open for a long time. Your last change was not saved. Go back with your browser, reload the page and try again.',419,'index.php');}}
 function is_post(){return ($_SERVER['REQUEST_METHOD']??'')==='POST';}
 function json_out($d,$code=200){http_response_code($code);header('Content-Type: application/json');echo json_encode($d,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?DB::row('SELECT id,name,email,role,phone FROM users WHERE id=? AND active=1',[$_SESSION['uid']]):null;return $u;}
 // Roles: super (everything incl. modules), admin (manager – everything except modules & super users), sales (own + unassigned leads, appointments)
-function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, prospecting, automations, templates and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
+function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, map searches, automations, messages and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
 function role(){return user()['role']??'sales';}
 function is_super(){return role()==='super';}
 function can($p){$r=role();if($r==='super')return true;if($r==='admin')return !in_array($p,['modules','super_users'],true);return in_array($p,['dashboard','leads','appointments','account'],true);}
 // Modules: CRM is always on; Prospecting can be switched off by a super admin
-function modules(){return ['crm'=>['CRM','Leads, pipeline board, lead capture from forms & ads, custom fields, appointments with Google Calendar, automations, WhatsApp, email and AI calls.','users','green',true],'prospecting'=>['Prospecting','Google Maps scraper, website & Maps audits, AI growth reports as branded PDFs, outreach by email & WhatsApp with tracking.','map','orange',false]];}
+function modules(){return ['crm'=>['Leads & customers','Leads with a board, enquiries from forms and ads, your own fields, appointments with Google Calendar, automations, WhatsApp, email and AI calls.','users','green',true],'prospecting'=>['Find customers','Search Google Maps, check websites and Google profiles, write audit reports and proposals, and send them by email and WhatsApp.','map','orange',false]];}
 function mod($m){return $m==='crm'||setting('mod_'.$m,'1')==='1';}
 // SQL filter so sales people only see their own + unassigned leads
 function scope($a='l'){return role()==='sales'?' AND ('.$a.'.assigned_to='.(int)user()['id'].' OR '.$a.'.assigned_to IS NULL)':'';}
@@ -73,7 +73,10 @@ function stage($lead,$s,$msg=null){DB::update('leads',['stage'=>$s],'id=?',[(int
 function stages(){return ['new'=>['New','gray'],'queued'=>['Queued','blue'],'auditing'=>['Auditing','blue'],'reporting'=>['Writing report','purple'],'report_ready'=>['Report ready','gold'],'contacting'=>['Sending','blue'],'contacted'=>['Contacted','teal'],'opened'=>['Opened','teal'],'replied'=>['Replied','green'],'won'=>['Won','green'],'lost'=>['Not interested','red'],'failed'=>['Failed','red'],'skipped'=>['Skipped','gray']];}
 function badge($s){$a=stages()[$s]??[ucfirst((string)$s),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
 function cbadge($s){$m=['searching'=>['Searching','blue'],'ready'=>['Ready','green'],'error'=>['Error','red'],'stopped'=>['Stopped','gray']];$a=$m[$s]??[ucfirst($s),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
-function chbadge($s){$m=['sent'=>'teal','delivered'=>'teal','read'=>'green','opened'=>'green','failed'=>'red','manual'=>'gold','queued'=>'blue'];return $s?'<span class="bdg bdg-'.($m[$s]??'gray').'">'.e(ucfirst($s)).'</span>':'<span class="muted">—</span>';}
+function chbadge($s){$m=['sent'=>'teal','delivered'=>'teal','read'=>'green','opened'=>'green','failed'=>'red','manual'=>'gold','queued'=>'blue'];return $s?'<span class="bdg bdg-'.($m[$s]??'gray').'">'.e(stname($s)).'</span>':'<span class="muted">—</span>';}
+// Readable names of channels and of states that come from the database or a phone provider
+function chname($c){return ['whatsapp'=>'WhatsApp','email'=>'Email','auto'=>'Automation','call'=>'Phone call','other'=>'Other'][$c]??ucfirst((string)$c);}
+function stname($s){return ['done'=>'Finished','completed'=>'Finished','ended'=>'Finished','in-progress'=>'In progress','no_show'=>'No-show','manual'=>'Sent by hand','queued'=>'Ready to send'][$s]??ucfirst(str_replace(['_','-'],' ',(string)$s));}
 function phone_norm($p){
   $p=trim((string)$p);
   if($p==='')return '';

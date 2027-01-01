@@ -1,6 +1,6 @@
 <?php
 // Connect AI tools: make a key, copy the address, follow the steps for your tool
-$title='Connect AI tools';$subtitle='Use Setu from Claude, ChatGPT or Cursor';
+$title='AI assistants';$subtitle='Use Setu from Claude, ChatGPT or Cursor';
 if(!can('settings'))denied();
 $SC=Mcp::SCOPES;
 if(is_post()){
