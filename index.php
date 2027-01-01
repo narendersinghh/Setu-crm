@@ -10,7 +10,7 @@ if(is_post())csrf_check();
 // Page access: [permission, module]
 $acl=['emails'=>['leads','crm'],'scraper'=>['prospecting','prospecting'],'campaign'=>['prospecting','prospecting'],'campaigns'=>['prospecting','prospecting'],'prospects'=>['prospecting','prospecting'],'reports'=>['prospecting','prospecting'],'proposals'=>['prospecting','prospecting'],'proposal_edit'=>['prospecting','prospecting'],'outbox'=>['prospecting','prospecting'],'industries'=>['prospecting','prospecting'],'prices'=>['prospecting','prospecting'],'mcp'=>['settings','prospecting'],'automations'=>['automations','crm'],'automation'=>['automations','crm'],'templates'=>['templates','crm'],'prompts'=>['templates','crm'],'ai'=>['settings','crm'],'settings'=>['settings','crm'],'updates'=>['settings','crm'],'usage'=>['settings','crm'],'team'=>['team','crm'],'modules'=>['modules','crm'],'recipes'=>['automations','crm'],'user'=>['team','crm']];
 if(isset($acl[$r])){[$perm,$m]=$acl[$r];if(!can($perm))denied();if(!mod($m))denied('The '.modules()[$m][0].' module is switched off. A super admin can switch it on under Settings → Team & system → Modules.');}
-header('X-Frame-Options: SAMEORIGIN');header('X-Content-Type-Options: nosniff');header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Cache-Control: no-store, private');
 $title='Setu';$subtitle='';$active=$r;
 ob_start();
 require APP.'/pages/'.$r.'.php';
