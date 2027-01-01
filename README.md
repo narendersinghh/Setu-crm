@@ -23,7 +23,7 @@
 - **Industries** – created automatically from the Google category of every business found, or added by you before a search. Each has its own proposals; the AI can write them one by one, for all at once, or automatically for new industries.
 - **AI proposals** – your connected AI writes the proposal for an industry or a single business; Setu designs it with your logo, colours and fonts from Settings → Brand.
 - **Send pitch** – for one business or a list: audit, proposal or both; which proposal; which report design; WhatsApp and / or email; own message, with a live preview. Without a WhatsApp API the messages wait in **WhatsApp to send**.
-- **Report designs** – Classic slides, Magazine, Scorecard, Simple & friendly. Set a default, choose per list, or change it later on the lead page. A design made only for your own installation can go into `storage/designs/NAME/design.php`; updates leave it alone.
+- **Report designs** – Classic slides, Magazine, Scorecard, Simple & friendly. Set a default, choose per list, or change it later on the lead page. A design made only for your own installation can be installed as a ZIP on the Updates page; updates leave it alone.
 - **Believable numbers** – estimates in a report are limited by the real Google reviews of the business and its rivals, its place on Maps and the kind of business. Without a basis, a number is left out.
 - **Price per month or per year** – choose how customers see your yearly price.
 - **Connect AI tools (MCP)** – Settings → Prospecting → Connect AI tools: any AI assistant that supports MCP can search Maps, create audits and prepare pitches with a key you control.
