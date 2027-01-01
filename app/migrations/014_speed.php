@@ -16,8 +16,8 @@ return [
 // Newest businesses first and the numbers on Businesses and Home (one index, so the server cannot pick the wrong one) · newest people with an email address · leads by status, owner, source · businesses per industry · replies to answer · leads per person · businesses with their own price
 fn()=>$add('leads',['biz'=>'source,last_activity,created_at,stage,is_lead,assigned_to,map_score,email_status,wa_status,replied_at,website','recent_mail'=>'last_activity,created_at,is_lead,assigned_to,email','lead_stats'=>'is_lead,status,source,assigned_to,lead_at,created_at,deal_value,follow_up_at','ind_stats'=>'industry_id,source,website','replied'=>'replied_at','own_price'=>'price','own_yearly'=>'price_yearly','owner_stats'=>'assigned_to,status,is_lead']),
 fn()=>$drop('leads',['source'=>'biz','src_lead'=>'biz','is_lead'=>'lead_stats','lead_status'=>'lead_stats','stage'=>'stage_act','owner'=>'owner_stats','industry'=>'ind_stats']),
-// WhatsApp messages to send · conversations on Emails
-fn()=>$add('messages',['to_send'=>'channel,direction,status','conv'=>'channel,lead_id,direction,is_read,created_at']),
+// WhatsApp messages to send · conversations on Emails · sent today (daily limit)
+fn()=>$add('messages',['to_send'=>'channel,direction,status','conv'=>'channel,lead_id,direction,is_read,created_at','sent_day'=>'created_at,direction,lead_id']),
 // "Was anything done after the reply?" on Home
 fn()=>$add('events',['lead_type'=>'lead_id,type,created_at']),
 ];
