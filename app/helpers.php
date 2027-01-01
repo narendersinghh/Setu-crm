@@ -186,8 +186,8 @@ function settings_start($key){
   $M=settings_map();$grp=array_key_first($M);foreach($M as $g=>$x)foreach($x[4] as $i)if($i[0]===$key)$grp=$g;$nu=!empty(jd(setting('update_cache'))['available']);
   $o='<div class="mtabs">';foreach($M as $g=>[$lb,$ds,$ic,$c,$items])$o.='<a href="'.e($items[0][3]).'" class="c-'.$c.($grp===$g?' on':'').'"><span class="hi">'.icon($ic).'</span><span>'.e($lb).($g==='system'&&$nu?' <i class="ndot" title="Update available"></i>':'').'<small>'.e($ds).'</small></span></a>';
   $o.='</div>';if(count($M[$grp][4])===1)return $o.'<div><div class="col">';
-  $o.='<nav class="gt">';foreach($M[$grp][4] as [$k,$lb,$ic,$u])$o.='<a href="'.e($u).'" class="'.($k===$key?'on':'').'">'.icon($ic).e($lb).($k==='updates'&&$nu?'<i class="ndot"></i>':'').'</a>';
-  return $o.'</nav><div><div class="col">';}
+  $o.='<div class="sl"><nav class="snav"><div class="ng2">'.e($M[$grp][0]).'</div>';foreach($M[$grp][4] as [$k,$lb,$ic,$u])$o.='<a href="'.e($u).'" class="'.($k===$key?'on':'').'">'.icon($ic).'<span>'.e($lb).'</span>'.($k==='updates'&&$nu?'<i class="ndot"></i>':'').'</a>';
+  return $o.'</nav><div class="col">';}
 function settings_end(){return '</div></div>';}
 // Pages that belong together and share one menu entry: tabs at the top of each of them
 function page_group($r){
