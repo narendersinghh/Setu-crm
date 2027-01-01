@@ -59,7 +59,7 @@ final class Queue{
   // Jobs killed by the host (timeout) stay "running": retry them, then fail with a clear message
   static function reapStuck(){
     $min=max(3,(int)setting('job_timeout','6'));
-    foreach(DB::all("SELECT * FROM jobs WHERE status='running' AND locked_at<NOW()-INTERVAL IF(type IN ('report','aipar'),GREATEST(?,8),?) MINUTE",[$min,$min]) as $j){
+    foreach(DB::all("SELECT * FROM jobs WHERE status='running' AND locked_at<NOW()-INTERVAL IF(type='aipar',2,IF(type='report',GREATEST(?,8),?)) MINUTE",[$min,$min]) as $j){
       $msg='Timed out – the server stopped this step after '.$min.' min (often a slow AI model or a host time limit).';
       if(in_array($j['type'],['audit','report','contact'],true)){DB::q("UPDATE job_steps SET status='err',detail=? WHERE job_id=? AND status='run'",['The server stopped this step (time limit or crash).',$j['id']]);DB::insert('job_steps',['lead_id'=>$j['ref_id'],'job_id'=>$j['id'],'kind'=>'step','step'=>mb_substr($msg,0,190),'status'=>'err']);}
       if($j['attempts']<2&&!in_array($j['type'],['search','prices','aipar','proposal'],true)){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,error=? WHERE id=?",[$msg.' Retrying…',$j['id']]);continue;}
