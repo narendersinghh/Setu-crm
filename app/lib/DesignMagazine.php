@@ -310,7 +310,7 @@ CSS;
   // Real heights of all blocks (one dry run on a very tall page) so that pages can be composed instead of guessed
   private static function measure($flat,$css){
     try{$h='';foreach($flat as $i=>$b)$h.='<div class="b" data-b="'.$i.'">'.$b['html'].'</div>';
-      $x=new Options();$x->set(['isRemoteEnabled'=>false,'isHtml5ParserEnabled'=>true,'chroot'=>[ROOT],'fontDir'=>STORAGE.'/fonts','fontCache'=>STORAGE.'/fonts','tempDir'=>STORAGE.'/tmp','defaultFont'=>'DejaVu Sans','dpi'=>96]);
+      $x=new Options();$x->set(['isRemoteEnabled'=>false,'isHtml5ParserEnabled'=>true,'chroot'=>[ROOT.'/app/fonts',ROOT.'/assets',STORAGE.'/fonts',STORAGE.'/designs',STORAGE.'/uploads'],'fontDir'=>STORAGE.'/fonts','fontCache'=>STORAGE.'/fonts','tempDir'=>STORAGE.'/tmp','defaultFont'=>'DejaVu Sans','dpi'=>96]);
       $d=new Dompdf($x);$r=[];$d->setCallbacks([['event'=>'end_frame','f'=>function($f)use(&$r){$n=$f->get_node();if($n instanceof DOMElement&&$n->hasAttribute('data-b'))$r[(int)$n->getAttribute('data-b')]=$f->get_margin_height()/.75;}]]);
       $d->loadHtml('<html><head><meta charset="utf-8"><style>@page{size:595.28pt 60000pt;margin:0 20mm}'.$css.'</style></head><body>'.$h.'</body></html>','UTF-8');$d->render();
       return count($r)===count($flat)?$r:null;}

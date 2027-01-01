@@ -46,7 +46,7 @@ final class DesignSimple{
     return $s===$bg?$i:'<span style="display:inline-block;background:'.$s.';border-radius:10px;padding:8px 12px;line-height:0">'.$i.'</span>';}
   // Where the last box of a PDF starts: px from the top of its page (so a nearly empty last page can become a full closing page), null = unknown
   static function endAt($html){
-    try{$y=null;$o=new \Dompdf\Options();$o->set(['isRemoteEnabled'=>false,'isHtml5ParserEnabled'=>true,'chroot'=>[ROOT],'fontDir'=>STORAGE.'/fonts','fontCache'=>STORAGE.'/fonts','tempDir'=>STORAGE.'/tmp','defaultFont'=>'DejaVu Sans','dpi'=>96]);
+    try{$y=null;$o=new \Dompdf\Options();$o->set(['isRemoteEnabled'=>false,'isHtml5ParserEnabled'=>true,'chroot'=>[ROOT.'/app/fonts',ROOT.'/assets',STORAGE.'/fonts',STORAGE.'/designs',STORAGE.'/uploads'],'fontDir'=>STORAGE.'/fonts','fontCache'=>STORAGE.'/fonts','tempDir'=>STORAGE.'/tmp','defaultFont'=>'DejaVu Sans','dpi'=>96]);
       $d=new \Dompdf\Dompdf($o);$d->setPaper('A4','portrait');$d->setCallbacks([['event'=>'begin_frame','f'=>function($f)use(&$y){$n=$f->get_node();if($n instanceof \DOMElement&&$n->getAttribute('id')==='en')$y=$f->get_position('y')*96/72;}]]);
       $d->loadHtml(Report::latin($html),'UTF-8');$d->render();return $y;}catch(Throwable $e){return null;}}
   static function tail($r,$gap=12){if(count($r)>2){$x=array_pop($r);$r[]=array_pop($r).'<div style="height:'.$gap.'px"></div>'.$x;}return $r;} // the last two rows stay together, so no row is left alone on a page
