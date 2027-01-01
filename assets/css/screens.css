@@ -113,3 +113,4 @@ p .lnk,small .lnk{display:inline!important;min-height:0!important}
 @media(min-width:701px) and (max-width:1240px){.indg{grid-template-columns:minmax(0,1fr)!important}}
 @media(min-width:701px) and (max-width:1240px){.tbl.ld td:first-child .sn,.tbl.ld td:first-child small{display:none}}
 select{text-overflow:ellipsis}.ind-e select{min-width:150px}
+@media(max-width:700px){.tbl.ind .ind-b{position:absolute;top:8px;right:12px}}
