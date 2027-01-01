@@ -13,7 +13,13 @@ function redirect($u){header('Location: '.$u);exit;}
 function back($fallback='index.php'){redirect($_SERVER['HTTP_REFERER']??$fallback);}
 function flash($msg=null,$type='ok'){
   if($msg===null){$f=$_SESSION['flash']??[];unset($_SESSION['flash']);return $f;}
+  if(session_status()===PHP_SESSION_NONE&&PHP_SAPI!=='cli'&&!headers_sent())session_start();
   $_SESSION['flash'][]=[$type,$msg];}
+// Slow work that the visitor does not have to wait for (e.g. asking GitHub for updates): runs after the page was sent
+function after_response($f){register_shutdown_function(function()use($f){
+  ignore_user_abort(true);if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
+  if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();elseif(function_exists('litespeed_finish_request'))litespeed_finish_request();else{while(ob_get_level())ob_end_flush();flush();}
+  try{$f();}catch(Throwable $e){logmsg('After page: '.$e->getMessage());}});}
 function csrf(){if(empty($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_bytes(16));return $_SESSION['csrf'];}
 function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().'">';}
 function csrf_check(){

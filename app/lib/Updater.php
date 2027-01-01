@@ -7,6 +7,11 @@ final class Updater{
   // release = install published GitHub releases only; commit = install the latest commit of the branch
   static function mode(){return setting('update_mode','release')==='commit'?'commit':'release';}
   static function branch(){return setting('update_branch','main');}
+  // For the Updates page: the last answer at once; an old one is renewed after the page was sent
+  static function cached(){
+    $c=jd(setting('update_cache'));$same=$c&&($c['mode']??'')===self::mode()&&($c['repo']??'')===self::repo();
+    if(!$same||time()-($c['at']??0)>=6*3600)after_response(function(){if((int)DB::val("SELECT GET_LOCK(CONCAT('setu-u-',MD5(DATABASE())),0)"))self::check();});
+    return $same?$c:['at'=>0,'mode'=>self::mode(),'latest'=>null,'notes'=>[],'date'=>'','commits'=>[],'available'=>false,'error'=>'','wait'=>true];}
   static function check($force=false){
     $c=jd(setting('update_cache'));
     if(!$force&&$c&&time()-($c['at']??0)<6*3600&&($c['mode']??'')===self::mode()&&($c['repo']??'')===self::repo())return $c;
