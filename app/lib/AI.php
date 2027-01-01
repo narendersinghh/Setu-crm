@@ -8,7 +8,7 @@ final class AI{
     'groq'=>['name'=>'Groq','url'=>'https://console.groq.com/keys','models'=>'llama-3.3-70b-versatile','steps'=>['Go to console.groq.com and sign in.','Open API Keys → Create API Key.','Paste it below with a model name.'],'note'=>'Very fast open-source models.'],
     'deepseek'=>['name'=>'DeepSeek','url'=>'https://platform.deepseek.com/api_keys','models'=>'deepseek-chat','steps'=>['Go to platform.deepseek.com and sign in.','Top up balance, then create an API key.','Paste it below.'],'note'=>'Low-cost option.'],
     'custom'=>['name'=>'Custom (OpenAI-compatible)','url'=>'','models'=>'any','steps'=>['Use any provider with an OpenAI-compatible /chat/completions endpoint (Together, Mistral, Azure OpenAI proxy, self-hosted…).','Enter the full base URL, e.g. https://api.together.xyz/v1','Enter the key and model name.'],'note'=>'For advanced users.']];}
-  // API address (can point to a proxy/gateway in AI Connection → advanced)
+  // API address (can point to a proxy/gateway in Settings → Connections → AI → advanced)
   // OpenAI-compatible chat endpoints
   static function bases(){return ['openai'=>'https://api.openai.com/v1','openrouter'=>'https://openrouter.ai/api/v1','groq'=>'https://api.groq.com/openai/v1','deepseek'=>'https://api.deepseek.com/v1','custom'=>rtrim(setting('ai_custom_url'),'/')];}
   static function base(){return rtrim(setting('anthropic_base','https://api.anthropic.com'),'/');}
@@ -19,8 +19,8 @@ final class AI{
   static function complete($system,$user,$max=12000,$p=null,$o=[]){
     $p=$p?:setting('ai_provider','anthropic');
     $key=setting('ai_key_'.$p);$model=self::model($p);
-    if(!$key)throw new Exception('No API key for '.(self::providers()[$p]['name']??$p).'. Add it in the AI Connection tab.');
-    if(!$model)throw new Exception('No AI model selected in the AI Connection tab.');
+    if(!$key)throw new Exception('No API key for '.(self::providers()[$p]['name']??$p).'. Add it in the Settings → Connections → AI tab.');
+    if(!$model)throw new Exception('No AI model selected in the Settings → Connections → AI tab.');
     @set_time_limit(max(300,(int)($o['deadline']??280)+60));
     $op=$o['op']??'chat';$label=$o['label']??ucfirst($op);
     self::$st=['in'=>0,'out'=>0,'cost'=>0.0,'ws'=>0,'turns'=>0];
@@ -47,7 +47,7 @@ final class AI{
     if(!empty($r['aborted']))throw new Aborted('Stopped by user');
     $in=$r['data']['usage']['prompt_tokens']??0;$out=$r['data']['usage']['completion_tokens']??0;
     self::count(Usage::log($p,$op,1,$in,$out,$model,$r['code']!==200),$in,$out);
-    if($r['code']===0)throw new Exception('The AI did not answer in time ('.($r['error']?:'timeout').'). Try again or choose a faster model in AI Connection.');
+    if($r['code']===0)throw new Exception('The AI did not answer in time ('.($r['error']?:'timeout').'). Try again or choose a faster model in Settings → Connections → AI.');
     if($r['code']!==200)throw new Exception('AI error '.$r['code'].': '.($r['data']['error']['message']??$r['error']?:substr($r['body'],0,300)));
     $t=$r['data']['choices'][0]['message']['content']??'';
     if($t==='')throw new Exception('AI returned an empty response.');
@@ -79,7 +79,7 @@ final class AI{
       if($r['code']===400&&isset($body['tools'])){unset($body['tools']);Trace::note('Web search is not available for this model – continuing without it');$r=http_json(self::base().'/v1/messages',['json'=>$body+['messages'=>$msgs],'headers'=>$h,'timeout'=>$left(),'tick'=>$o['tick']??null]);}
       if(!empty($r['aborted']))throw new Aborted('Stopped by user');
       $u=$r['data']['usage']??[];$tin+=($u['input_tokens']??0)+($u['cache_creation_input_tokens']??0)+($u['cache_read_input_tokens']??0);$tout+=$u['output_tokens']??0;$ws+=$u['server_tool_use']['web_search_requests']??0;
-      if($r['code']===0)throw new Exception('Claude did not answer in time ('.($r['error']?:'timeout').'). Try again, or choose a faster model (e.g. claude-sonnet-5-5) in AI Connection.');
+      if($r['code']===0)throw new Exception('Claude did not answer in time ('.($r['error']?:'timeout').'). Try again, or choose a faster model (e.g. claude-sonnet-5-5) in Settings → Connections → AI.');
       if($r['code']!==200)throw new Exception('Claude API error '.$r['code'].': '.($r['data']['error']['message']??$r['error']?:substr($r['body'],0,300)));
       $stop=$r['data']['stop_reason']??'';
       if($stop==='refusal')throw new Exception('Claude declined this request ('.($r['data']['stop_details']['category']??'policy').'). Try again or edit the prompt.');

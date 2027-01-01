@@ -5,7 +5,7 @@ $staff=(bool)user();session_write_close();
 header('X-Robots-Tag: noindex');header('Referrer-Policy: no-referrer');
 $t=qs_hex('t');
 $l=$t?DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.token=?',[$t]):null;$p=$l?Proposal::get((int)($_GET['p']??0)):null;
-if(!$p||!Proposal::check($p,$l,qs_hex('k'))){http_response_code(404);exit('This proposal is not available any more. Please contact us for a new link.');}
+if(!$p||!Proposal::check($p,$l,qs_hex('k')))PublicPage::gone('This proposal is not available any more','Contact us and we will send you a new link.');
 // Count real views only (not your team, bots or link previews)
 if(!$staff&&!preg_match('~bot|crawl|spider|facebookexternalhit|WhatsApp|preview|curl|wget|python|Headless~i',$_SERVER['HTTP_USER_AGENT']??'')){
   DB::q('UPDATE proposals SET views=views+1 WHERE id=?',[$p['id']]);

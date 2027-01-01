@@ -20,7 +20,7 @@ function csrf(){if(empty($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_byt
 function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().'">';}
 function csrf_check(){
   $t=$_POST['_csrf']??$_SERVER['HTTP_X_CSRF']??'';
-  if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
+  if(!hash_equals(csrf(),(string)$t)){if(strpos($_SERVER['HTTP_ACCEPT']??'','text/html')===false||isset($_SERVER['HTTP_X_CSRF'])){http_response_code(419);exit('Session expired. Go back and refresh the page.');}PublicPage::gone('You were signed out for safety','This page was open for a long time. Your last change was not saved. Go back with your browser, reload the page and try again.',419,'index.php');}}
 // Uploaded picture of a type Setu can show? (looks at the content, not the name)
 function is_picture($f){$i=@getimagesize($f);return $i&&in_array($i[2],[IMAGETYPE_PNG,IMAGETYPE_JPEG,IMAGETYPE_WEBP],true)&&$i[0]>0&&$i[0]<=8000&&$i[1]<=8000&&$i[0]*$i[1]<=40000000;}
 // SVG with drawing elements only: no scripts, no event handlers, no links to other files
@@ -63,12 +63,12 @@ function pw_weak($pw,$email='',$name=''){
 // Visitor address for rate limits (IPv6: the whole /64 network belongs to one visitor)
 function ip_key(){$ip=(string)($_SERVER['REMOTE_ADDR']??'');$b=strpos($ip,':')!==false?@inet_pton($ip):false;if($b!==false&&strlen($b)===16&&strncmp($b,str_repeat("\0",10)."\xff\xff",12))$ip=inet_ntop(substr($b,0,8).str_repeat("\0",8)).'/64';return substr($ip,0,45);}
 // Roles: super (everything incl. modules), admin (manager – everything except modules & super users), sales (own + unassigned leads, appointments)
-function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, prospecting, automations, templates and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
+function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, map searches, automations, messages and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
 function role(){return user()['role']??'sales';}
 function is_super(){return role()==='super';}
 function can($p){$r=role();if($r==='super')return true;if($r==='admin')return !in_array($p,['modules','super_users'],true);return in_array($p,['dashboard','leads','appointments','account'],true);}
 // Modules: CRM is always on; Prospecting can be switched off by a super admin
-function modules(){return ['crm'=>['CRM','Leads, pipeline board, lead capture from forms & ads, custom fields, appointments with Google Calendar, automations, WhatsApp, email and AI calls.','users','green',true],'prospecting'=>['Prospecting','Google Maps scraper, website & Maps audits, AI growth reports as branded PDFs, outreach by email & WhatsApp with tracking.','map','orange',false]];}
+function modules(){return ['crm'=>['Leads & customers','Leads with a board, enquiries from forms and ads, your own fields, appointments with Google Calendar, automations, WhatsApp, email and AI calls.','users','green',true],'prospecting'=>['Find customers','Search Google Maps, check websites and Google profiles, write audit reports and proposals, and send them by email and WhatsApp.','map','orange',false]];}
 function mod($m){return $m==='crm'||setting('mod_'.$m,'1')==='1';}
 // SQL filter so sales people only see their own + unassigned leads
 function scope($a='l'){return role()==='sales'?' AND ('.$a.'.assigned_to='.(int)user()['id'].' OR '.$a.'.assigned_to IS NULL)':'';}
@@ -113,7 +113,11 @@ function stage($lead,$s,$msg=null){DB::update('leads',['stage'=>$s],'id=?',[(int
 function stages(){return ['new'=>['New','gray'],'queued'=>['Queued','blue'],'auditing'=>['Auditing','blue'],'reporting'=>['Writing report','purple'],'report_ready'=>['Report ready','gold'],'contacting'=>['Sending','blue'],'contacted'=>['Contacted','teal'],'opened'=>['Opened','teal'],'replied'=>['Replied','green'],'won'=>['Won','green'],'lost'=>['Not interested','red'],'failed'=>['Failed','red'],'skipped'=>['Skipped','gray']];}
 function badge($s){$a=stages()[$s]??[ucfirst((string)$s),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
 function cbadge($s){$m=['searching'=>['Searching','blue'],'ready'=>['Ready','green'],'error'=>['Error','red'],'stopped'=>['Stopped','gray']];$a=$m[$s]??[ucfirst($s),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
-function chbadge($s){$m=['sent'=>'teal','delivered'=>'teal','read'=>'green','opened'=>'green','failed'=>'red','manual'=>'gold','queued'=>'blue'];return $s?'<span class="bdg bdg-'.($m[$s]??'gray').'">'.e(ucfirst($s)).'</span>':'<span class="muted">—</span>';}
+function chbadge($s){$m=['sent'=>'teal','delivered'=>'teal','read'=>'green','opened'=>'green','failed'=>'red','manual'=>'gold','queued'=>'blue'];return $s?'<span class="bdg bdg-'.($m[$s]??'gray').'">'.e(stname($s)).'</span>':'<span class="muted">—</span>';}
+// Readable names of channels and of states that come from the database or a phone provider
+function chname($c){return ['whatsapp'=>'WhatsApp','email'=>'Email','auto'=>'Automation','call'=>'Phone call','other'=>'Other'][$c]??ucfirst((string)$c);}
+function pl($n,$one,$many=null){return nf($n).' '.((int)$n===1?$one:($many??$one.'s'));}
+function stname($s){return ['done'=>'Finished','completed'=>'Finished','ended'=>'Finished','in-progress'=>'In progress','no_show'=>'No-show','manual'=>'Sent by hand','queued'=>'Ready to send'][$s]??ucfirst(str_replace(['_','-'],' ',(string)$s));}
 function phone_norm($p){
   $p=trim((string)$p);
   if($p==='')return '';

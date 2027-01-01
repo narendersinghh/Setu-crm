@@ -6,7 +6,7 @@ if(is_post()){
   $a=$_POST['a']??'';$to=url('prices');$pp=Price::posted();
   // Price of one business: from its own page (Price::box) or from the list below
   if($a==='lead'){$id=(int)($_POST['id']??0);$l=DB::row('SELECT * FROM leads WHERE id=?',[$id]);
-    if(!$l){flash('Record not found.','err');redirect($to);}if(!lead_ok($l))denied('That lead is assigned to someone else.');
+    if(!$l){flash('This business does not exist any more.','err');redirect($to);}if(!lead_ok($l))denied('That lead is assigned to someone else.');
     $to=Price::back($_POST['back']??'',url('lead',['id'=>$id]));
     try{if(!empty($_POST['clear'])){Price::saveLead($l,null,null);flash(e($l['name']).' gets the normal price again.');}
       else{$w=Price::read($_POST['price']??'','Website price');$y=Price::readYearly($_POST['yearly']??'',$l['price_yearly'],'Marketing price',$pp);Price::saveLead($l,$w,$y);flash($w===null&&$y===null?e($l['name']).' gets the normal price.':'Price of '.e($l['name']).' saved.');}}

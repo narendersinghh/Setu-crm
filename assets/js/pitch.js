@@ -10,14 +10,14 @@ function load(){var n=++seq,d=new FormData();
   fetch('index.php?r=api&do=pitch',{method:'POST',body:d,credentials:'same-origin'}).then(function(r){return r.json()}).then(function(r){if(n===seq)show(r)}).catch(function(){q('#pt-sum').textContent='Could not check the selection – please reload the page.'})}
 function show(r){
   var one=!!m.dataset.id,p=r.preview||{};
-  q('#pt-sum').innerHTML=r.error?esc(r.error):one?'<b>'+esc(r.name)+'</b> · '+(r.has_web?'has a website':'no website')+(r.contacted?' · already contacted':''):'<b>'+r.total+' business'+(r.total===1?'':'es')+'</b> · '+r.noweb+' without website · '+(r.total-r.noweb)+' with website'+(r.contacted?' · '+r.contacted+' already contacted':'')+(r.noreport?' · '+r.noreport+' not audited yet':'');
+  q('#pt-sum').innerHTML=r.error?esc(r.error):one?'<b>'+esc(r.name)+'</b> · '+(r.has_web?'has a website':'no website')+(r.contacted?' · already contacted':''):'<b>'+r.total+' business'+(r.total===1?'':'es')+'</b> · '+r.noweb+' without website · '+(r.total-r.noweb)+' with website'+(r.contacted?' · '+r.contacted+' already contacted':'')+(r.noreport?' · '+r.noreport+' without a report':'');
   q('#pt-wa').textContent=one?'':'('+r.phone+' with number)';q('#pt-em').textContent=one?'':'('+r.email+' with address)';
   var w=(f.querySelector('[name=what]:checked')||qa('[name=what]:checked')[0]||{}).value;
   q('#pt-prop').hidden=w==='report';q('#pt-design').hidden=w==='proposal'||r.noreport===r.total&&!one;
   if(!one)['n','w'].forEach(function(k){var s=q('[name=prop_'+k+']');s.closest('label').hidden=k==='n'?!r.noweb:r.noweb===r.total});
   var g=q('#pt-groups');if(g)g.innerHTML=(r.groups||[]).map(function(x){return '<span><b>'+x.n+'</b> '+esc(x.name)+'</span>'}).join('');
   var b=q('#pt-best');if(b)b.innerHTML=p.best?'★ Best match: <b>'+esc(p.best)+'</b> – '+esc(p.best_why):esc(p.best_why||'');
-  var ai=q('#pt-ai'),ab=ai.querySelector('button');if(!ai.dataset.busy){ai.hidden=w==='report'||(!one&&!r.ai);ai.dataset.lead=one?m.dataset.id:'';ai.dataset.ind=r.ai||'';ai.dataset.kind=r.kind||'';ab.querySelector('span').textContent=one?'Write one for this business with AI':'Write a proposal for “'+r.ai+'” with AI';ai.querySelector('small').textContent=one?'In your logo, colours and fonts':'No proposal fits this industry yet'}
+  var ai=q('#pt-ai'),ab=ai.querySelector('button');if(!ai.dataset.busy){ai.hidden=w==='report'||(!one&&!r.ai);ai.dataset.lead=one?m.dataset.id:'';ai.dataset.ind=r.ai||'';ai.dataset.kind=r.kind||'';ab.querySelector('span').textContent=one?'Write one for this business with AI':'Write a '+(r.kind==='website'?'website':'marketing')+' offer for “'+r.ai+'” with AI';ai.querySelector('small').textContent=one?'In your logo, colours and fonts':'This industry has no own offer of this kind yet'}
   var v=q('#pt-view');v.hidden=!p.link;if(p.link)v.href=p.link;
   q('#pt-who').textContent=one||!r.name?'':'– example: '+r.name;
   [['wa_text','whatsapp'],['subject','subject'],['email_text','email']].forEach(function(x){var e=q('[data-n='+x[0]+']');if(!e.name)e.value=p[x[1]]||''});

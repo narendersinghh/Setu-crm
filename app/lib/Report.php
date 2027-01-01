@@ -89,9 +89,9 @@ TXT;
     return implode("\n",array_filter(['- Offer: '.$o['name'],!empty($p['headline'])?'- In short: '.tpl($p['headline'],$v):'',$price?'- Price: '.$price:'- Price: not fixed yet – do not mention a price',$inc?'- Includes: '.tpl(implode('; ',$inc),$v):'',
       $o['kind']==='website'&&$o['marketing']>0?'- Optional after the website: marketing for '.price_yearly($o['marketing']):'',$o['customer_value']>0?'- Value of one customer (use this for customer_value): '.$m($o['customer_value']):'',$o['close_rate']>0?'- Enquiries that become customers (use this for conversion_rate): '.round($o['close_rate'],1).'%':'']));}
   // Step 1 – market research brief with sources (live web search on Claude, model knowledge elsewhere).
-  // Skipped completely when research is switched off in AI Connection. Shared by businesses of the same kind in the same city (cached).
+  // Skipped completely when research is switched off in Settings → Connections → AI. Shared by businesses of the same kind in the same city (cached).
   static function research($leadId,$progress=null){
-    if(!self::research_on()){Trace::step('Market research is switched off (AI Connection) – skipped, no AI call');return [];}
+    if(!self::research_on()){Trace::step('Market research is switched off (Settings → Connections → AI) – skipped, no AI call');return [];}
     [$lead,,,,,$vars]=self::input($leadId);
     $k=md5(mb_strtolower(trim(($lead['keyword']?:$lead['category']).'|'.$lead['city'])).'|'.setting('ai_provider','anthropic'));
     $days=max(0,(int)setting('research_cache_days','30'));
