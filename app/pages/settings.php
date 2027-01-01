@@ -40,7 +40,7 @@ if(is_post()){
         if(empty($_FILES[$k]['tmp_name'])||!is_uploaded_file($_FILES[$k]['tmp_name']))continue;
         $ext=strtolower(pathinfo($_FILES[$k]['name'],PATHINFO_EXTENSION));
         if(!in_array('.'.$ext,explode(',',$f[3]),true))throw new Exception('Invalid file type for '.$f[1]);
-        if($ext==='svg'&&preg_match('~<script|\bon\w+\s*=|javascript:~i',(string)file_get_contents($_FILES[$k]['tmp_name'])))throw new Exception('This SVG contains scripts – please upload a PNG instead.');
+        if($ext==='ttf'?!in_array((string)file_get_contents($_FILES[$k]['tmp_name'],false,null,0,4),["\0\1\0\0",'true','OTTO'],true)||$_FILES[$k]['size']>10485760:!is_picture($_FILES[$k]['tmp_name']))throw new Exception($f[1].': '.($ext==='ttf'?'this is not a TrueType font.':'this is not a PNG, JPG or WebP picture, or it is larger than 8000 pixels.'));
         if($k==='font_upload'){$n=preg_replace('/[^a-z0-9_-]+/i','-',pathinfo($_FILES[$k]['name'],PATHINFO_FILENAME));move_uploaded_file($_FILES[$k]['tmp_name'],STORAGE.'/fonts/'.$n.'.ttf');flash('Font "'.e($n).'" uploaded.');continue;}
         $dir=strpos($k,'company_logo')===0?'assets/uploads':'storage/uploads';@mkdir(ROOT.'/'.$dir,0755,true);
         $dst=$dir.'/'.$k.'-'.token(4).'.'.$ext;
@@ -48,7 +48,8 @@ if(is_post()){
         Settings::set($k,$dst);continue;}
       if($type==='secret'){if(($_POST[$k]??'')!=='')Settings::set($k,trim($_POST[$k]));if(!empty($_POST['clear_'.$k]))Settings::set($k,'');continue;}
       if($type==='days'){Settings::set($k,implode(',',array_map('intval',$_POST[$k]??[])));continue;}
-      if(array_key_exists($k,$_POST))Settings::set($k,trim($_POST[$k]));}
+      if($type==='color'&&!preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i',post_str($k))){if(isset($_POST[$k]))flash(e($f[1]).': this is not a colour like #1A2B3C, so the old one was kept.','err');continue;}
+      if(isset($_POST[$k])&&is_string($_POST[$k]))Settings::set($k,trim($_POST[$k]));}
     if($tab==='company'&&!empty($_POST['currency'])&&isset($cur[$_POST['currency']])&&(trim($_POST['currency_symbol']??'')===''||$_POST['currency']!==$oldCur&&trim($_POST['currency_symbol'])===trim($cur[$oldCur]??'')))Settings::set('currency_symbol',$cur[$_POST['currency']]);
     if($tab==='pricing'&&!empty($_POST['remove_proposal']))Settings::set('proposal_pdf','');
     if($tab==='company'&&setting('app_url')!==''){$au=rtrim(trim(setting('app_url')),'/');if(!preg_match('~^https?://~i',$au))$au='https://'.$au;$au=preg_replace('~/(index\.php)?$~i','',$au);Settings::set('app_url',$au);}
@@ -73,8 +74,8 @@ if(is_post()){
     $r=http(Capture::url($s),['json'=>$sample,'timeout'=>20,'headers'=>['Accept: application/json']]);$j=json_decode($r['body'],true);
     if($r['code']===200&&!empty($j['ok']))flash('Test lead received – open <a href="'.url('leads',['src'=>$s['type']==='website'?'website':$s['type']]).'">Leads</a> to see it.');
     else flash('Test failed – '.e($j['error']??('HTTP '.$r['code'].($r['error']?' · '.$r['error']:'').' · '.mb_substr(strip_tags($r['body']),0,200))).(stripos($r['error'].$r['body'],'ssl')!==false||$r['code']===0?' · Your server could not call its own URL – check Settings → Company → App address, or the SSL certificate.':''),'err');redirect(url('settings',['tab'=>'capture']).'#s'.$s['id']);}}
-  if($a==='field_add'){$label=trim($_POST['label']??'');if($label==='')throw new Exception('Enter a field name.');$key=trim(preg_replace('/[^a-z0-9]+/','_',strtolower($_POST['fkey']??'')?:strtolower($label)),'_');$key=substr($key!==''?$key:'field_'.token(3),0,60);if(in_array($key,CRM::CORE,true)||DB::val('SELECT id FROM fields WHERE fkey=?',[$key]))throw new Exception('A field with key "'.$key.'" already exists.');DB::insert('fields',['fkey'=>$key,'label'=>mb_substr($label,0,110),'type'=>$_POST['type']??'text','options'=>trim($_POST['options']??''),'required'=>empty($_POST['required'])?0:1,'sort'=>(int)DB::val('SELECT COALESCE(MAX(sort),0)+1 FROM fields')]);flash('Field added.');}
-  if($a==='field_save'){foreach(($_POST['f']??[]) as $id=>$f)DB::update('fields',['label'=>mb_substr(trim($f['label']),0,110),'type'=>$f['type'],'options'=>trim($f['options']??''),'required'=>empty($f['required'])?0:1,'sort'=>(int)$f['sort']],'id=?',[(int)$id]);flash('Fields saved.');}
+  if($a==='field_add'){$label=trim($_POST['label']??'');if($label==='')throw new Exception('Enter a field name.');$key=trim(preg_replace('/[^a-z0-9]+/','_',strtolower($_POST['fkey']??'')?:strtolower($label)),'_');$key=substr($key!==''?$key:'field_'.token(3),0,60);if(in_array($key,CRM::CORE,true)||DB::val('SELECT id FROM fields WHERE fkey=?',[$key]))throw new Exception('A field with key "'.$key.'" already exists.');DB::insert('fields',['fkey'=>$key,'label'=>mb_substr($label,0,110),'type'=>in_array($_POST['type']??'',CRM::TYPES,true)?$_POST['type']:'text','options'=>trim($_POST['options']??''),'required'=>empty($_POST['required'])?0:1,'sort'=>(int)DB::val('SELECT COALESCE(MAX(sort),0)+1 FROM fields')]);flash('Field added.');}
+  if($a==='field_save'){foreach(($_POST['f']??[]) as $id=>$f)DB::update('fields',['label'=>mb_substr(trim($f['label']),0,110),'type'=>in_array($f['type']??'',CRM::TYPES,true)?$f['type']:'text','options'=>trim($f['options']??''),'required'=>empty($f['required'])?0:1,'sort'=>(int)$f['sort']],'id=?',[(int)$id]);flash('Fields saved.');}
   if($a==='field_del'){DB::q('DELETE FROM fields WHERE id=?',[(int)$_POST['fid']]);flash('Field deleted (existing values stay in the lead data).');}
   }catch(Throwable $e){flash(e($e->getMessage()),'err');}
   redirect(url('settings',['tab'=>$tab]));}

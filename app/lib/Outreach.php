@@ -55,7 +55,7 @@ final class Outreach{
     header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="setu-'.date('Ymd-His').'.csv"');
     $o=fopen('php://output','w');fwrite($o,"\xEF\xBB\xBF");
     // Cells starting with = + - @ would run as formulas in Excel/Sheets
-    $cl=fn($r)=>array_map(fn($v)=>is_string($v)&&$v!==''&&strpbrk($v[0],"=+-@\t\r")!==false&&!is_numeric($v)?"'".$v:$v,$r);
+    $cl=fn($r)=>array_map(fn($v)=>is_string($v)&&$v!==''&&strpbrk($v[0],"=+-@\t\r\n")!==false&&!is_numeric($v)?"'".$v:$v,$r);
     $fs=DB::all('SELECT fkey,label FROM fields ORDER BY sort,id');
     fputcsv($o,array_merge(['Name','Contact person','Category','Address','City','Phone','Alt phone','Email','Website','Source','Source detail','Status','Service','Deal value','Tags','Follow-up','Rating','Reviews','Maps URL','Website score','Maps score','Outreach stage','Email status','WhatsApp status','Replied at','Created'],array_column($fs,'label')),',','"','');
     foreach($rows as $l){$c=jd($l['custom']);fputcsv($o,$cl(array_merge([$l['name'],$l['contact_name'],$l['category'],$l['address'],$l['city'],$l['phone'],$l['alt_phone'],$l['email'],$l['website'],$l['source'],$l['source_detail'],crm_statuses()[$l['status']][0]??$l['status'],$l['service'],$l['deal_value'],$l['tags'],$l['follow_up_at'],$l['rating'],$l['reviews'],$l['maps_url'],$l['web_score'],$l['map_score'],stages()[$l['stage']][0]??$l['stage'],$l['email_status'],$l['wa_status'],$l['replied_at'],$l['created_at']],array_map(fn($f)=>is_array($c[$f['fkey']]??'')?implode(', ',$c[$f['fkey']]):($c[$f['fkey']]??''),$fs))),',','"','');}
@@ -183,6 +183,7 @@ final class Outreach{
     else stage($lid,$back,'No email or WhatsApp number available to contact');}
   // Send an email to a lead and keep it in the lead's conversation (Emails tab). $reply = message row being answered.
   static function email($lid,$to,$sub,$text,$att=[],$reply=null){
+    $to=trim((string)$to);if(!filter_var($to,FILTER_VALIDATE_EMAIL))throw new Exception('“'.mb_substr($to,0,80).'” is not a valid email address.');$sub=trim(preg_replace('/[\r\n]+/',' ',(string)$sub));
     $tk=token(12);$dom=substr(strrchr(Mailer::from()?:'setu@localhost','@'),1)?:'localhost';$mid='<setu.'.$tk.'@'.$dom.'>';$hd=[];
     if($reply){$ref=trim(($reply['in_reply_to']?:'').' '.($reply['msg_id']?:''));if($reply['msg_id']){$hd['In-Reply-To']=$reply['msg_id'];$hd['References']=trim($ref);}}
     $sent=Mailer::send($to,$sub,Mailer::html($text,base_url('track.php?t='.$tk)),$text,$att,['msg_id'=>$mid,'headers'=>$hd]);

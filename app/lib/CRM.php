@@ -2,6 +2,7 @@
 // CRM leads: manual entry, captured leads (forms/ads/webhooks), statuses, custom fields
 final class CRM{
   const CORE=['name','contact_name','email','phone','alt_phone','website','address','city','category','service','deal_value','message','tags','follow_up_at'];
+  const TYPES=['text','textarea','number','date','select','checkbox','email','phone','url'];
   static function fields(){static $f=null;return $f??=DB::all('SELECT * FROM fields ORDER BY sort,id');}
   const ALIAS=['name'=>['company','company_name','business','business_name','organisation','organization','firm','shop_name'],'contact_name'=>['name','full_name','fullname','your_name','first_name','contact','contact_name','customer_name','person','contact_person'],'email'=>['email','email_address','e_mail','your_email','mail','work_email'],'phone'=>['phone','phone_number','mobile','mobile_number','contact_number','whatsapp','whatsapp_number','tel','telephone','your_phone','number','work_phone','phone_no','mobile_no'],'alt_phone'=>['alt_phone','alternate_phone','phone_2','landline'],'city'=>['city','location','town'],'address'=>['address','street_address','full_address'],'website'=>['website','url','site','web','website_url'],'service'=>['service','services','interested_in','product','requirement_type','enquiry_for','subject','select_service'],'message'=>['message','your_message','comments','comment','query','enquiry','details','description','notes','requirement'],'deal_value'=>['budget','deal_value','amount','value']];
   // Form-tool metadata that should not become lead fields

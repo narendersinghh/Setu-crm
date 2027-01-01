@@ -21,6 +21,21 @@ function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().
 function csrf_check(){
   $t=$_POST['_csrf']??$_SERVER['HTTP_X_CSRF']??'';
   if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
+// Uploaded picture of a type Setu can show? (looks at the content, not the name)
+function is_picture($f){$i=@getimagesize($f);return $i&&in_array($i[2],[IMAGETYPE_PNG,IMAGETYPE_JPEG,IMAGETYPE_WEBP],true)&&$i[0]>0&&$i[0]<=8000&&$i[1]<=8000&&$i[0]*$i[1]<=40000000;}
+// SVG with drawing elements only: no scripts, no event handlers, no links to other files
+function is_safe_svg($f){
+  $s=(string)@file_get_contents($f,false,null,0,2000001);if($s===''||strlen($s)>2000000||preg_match('~<!(?:ENTITY|DOCTYPE[^>]*\[)~i',$s))return false;
+  $d=new DOMDocument();$o=libxml_use_internal_errors(true);$ok=$d->loadXML($s,LIBXML_NONET);libxml_clear_errors();libxml_use_internal_errors($o);
+  if(!$ok||!$d->documentElement||strtolower($d->documentElement->localName)!=='svg')return false;
+  foreach((new DOMXPath($d))->query('//*|//processing-instruction()') as $n){
+    if(!$n instanceof DOMElement){if(strtolower($n->nodeName)!=='xml')return false;continue;}
+    if(!in_array(strtolower($n->localName),['svg','g','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','textpath','defs','title','desc','metadata','lineargradient','radialgradient','stop','clippath','mask','pattern','symbol','use','style','image','marker','switch','filter','feblend','fecolormatrix','fecomponenttransfer','fecomposite','feflood','fefunca','fefuncb','fefuncg','fefuncr','fegaussianblur','femerge','femergenode','femorphology','feoffset','feturbulence','fedropshadow','namedview','page','grid','rdf','work','format','type','license','permits','requires','creator','agent','date','perspective','path-effect'],true))return false;
+    if(strtolower($n->localName)==='style'&&preg_match('~@import|expression\(|javascript:|url\(["\']?(?!["\']?#|data:image/)~i',preg_replace('/\s+/','',$n->textContent)))return false;
+    foreach($n->attributes as $a){$k=strtolower($a->localName);$v=preg_replace('/[\s\x00-\x1f]+/','',$a->value);
+      if(strncmp($k,'on',2)===0||preg_match('~javascript:|vbscript:|data:(?!image/(png|jpe?g|webp|gif);)~i',$v)||preg_match('~url\(["\']?(?!["\']?#|data:image/)~i',$v))return false;
+      if(($k==='href'||$k==='src')&&$v!==''&&$v[0]!=='#'&&!preg_match('~^data:image/(png|jpe?g|webp|gif);base64,~i',$v))return false;}}
+  return true;}
 // Body of a webhook call; more than 2 MB is never a real one
 function raw_body($max=2097152){if(stripos((string)($_SERVER['CONTENT_TYPE']??''),'multipart/form-data')===0)return '';if((int)($_SERVER['CONTENT_LENGTH']??0)>$max){http_response_code(413);exit('Too large');}$b=(string)file_get_contents('php://input',false,null,0,$max+1);if(strlen($b)>$max){http_response_code(413);exit('Too large');}return $b;}
 // Query value as text; a list (?x[]=1) counts as empty
