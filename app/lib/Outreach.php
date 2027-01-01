@@ -43,8 +43,8 @@ final class Outreach{
     if($a==='pitch'){$o=self::posted();return self::pitch($ids,$o);}
     [$in,$v]=DB::in($ids);
     if($a==='contact'){$n=0;foreach(DB::all("SELECT l.id FROM leads l WHERE l.id IN ($in) AND EXISTS(SELECT 1 FROM reports r WHERE r.lead_id=l.id)",$v) as $l){DB::update('leads',['abort_flag'=>0],'id=?',[$l['id']]);self::schedule($l['id']);$n++;}return $n.' lead(s) scheduled for outreach'.($n<count($ids)?' (leads without a report were skipped)':'').'.';}
-    if($a==='won'||$a==='lost'){foreach($ids as $i){stage($i,$a,'Marked as '.($a==='won'?'Won':'Not interested'));if($a==='won')self::promote($i,'won');elseif(DB::val('SELECT is_lead FROM leads WHERE id=?',[$i]))CRM::setStatus($i,'lost');}return count($ids).' record(s) updated.';}
-    if($a==='promote'){foreach($ids as $i)self::promote($i);return count($ids).' record(s) moved to Leads.';}
+    if($a==='won'||$a==='lost'){foreach($ids as $i){stage($i,$a,'Marked as '.($a==='won'?'Won':'Not interested'));if($a==='won')self::promote($i,'won');elseif(DB::val('SELECT is_lead FROM leads WHERE id=?',[$i]))CRM::setStatus($i,'lost');}return count($ids).' updated.';}
+    if($a==='promote'){foreach($ids as $i)self::promote($i);return count($ids).' moved to Leads.';}
     if($a==='abort')return Queue::abort($ids).' process(es) stopped.';
     if(strpos($a,'status:')===0){$st=substr($a,7);if(isset(crm_statuses()[$st]))foreach($ids as $i)CRM::setStatus($i,$st);return count($ids).' lead(s) updated.';}
     if($a==='delete'){

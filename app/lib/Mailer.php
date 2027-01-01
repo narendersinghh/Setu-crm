@@ -71,7 +71,7 @@ final class Mailer{
       $ok=false;
       try{$m->Sender='';$m->isMail();$m->send();$ok=true;}catch(Throwable $e2){}
       if(!$ok&&is_executable('/usr/sbin/sendmail')){try{$m->isSendmail();$m->send();$ok=true;}catch(Throwable $e3){}}
-      if(!$ok)throw new Exception('Your hosting did not accept the email (PHP mail is disabled or the From email is not allowed). Set the From email to a mailbox on your own domain, or connect an email service in Settings → Messaging → Email. ('.$e->getMessage().')');}
+      if(!$ok)throw new Exception('Your hosting did not accept the email (PHP mail is disabled or the From email is not allowed). Set the From email to a mailbox on your own domain, or connect an email service in Settings → Connections → Email. ('.$e->getMessage().')');}
     Usage::log('email',$m->Mailer);
     return $m->getLastMessageID();}
   // "Name" <address> with the name quoted (commas in company names)
@@ -94,7 +94,7 @@ final class Mailer{
         $r=http_json('https://api.'.(setting('mail_api_region')==='eu'?'eu.':'').'mailgun.net/v3/'.rawurlencode(setting('mail_api_domain')).'/messages',['body'=>$f,'headers'=>['Authorization: Basic '.base64_encode('api:'.$key)],'timeout'=>60]);$id=$r['data']['id']??'';break;
       case 'smtp2go':$r=$j('https://api.smtp2go.com/v3/email/send',['api_key'=>$key,'sender'=>self::addr($name,$from),'to'=>[$to],'subject'=>$subject,'html_body'=>$html,'text_body'=>$text]+($bcc?['bcc'=>[$bcc]]:[])+(($ch=array_merge($rt?[['header'=>'Reply-To','value'=>$rt]]:[],array_map(fn($k,$v)=>['header'=>$k,'value'=>$v],array_keys($hd),$hd)))?['custom_headers'=>$ch]:[])+($att?['attachments'=>array_map(fn($a)=>['filename'=>$a['name'],'fileblob'=>$a['b64'],'mimetype'=>$a['type']],$att)]:[]),[]);$id=$r['data']['data']['email_id']??'';break;
       case 'elastic':$r=$j('https://api.elasticemail.com/v4/emails/transactional',['Recipients'=>['To'=>[$to]]+($bcc?['BCC'=>[$bcc]]:[]),'Content'=>['From'=>self::addr($name,$from),'Subject'=>$subject,'Body'=>[['ContentType'=>'HTML','Content'=>$html],['ContentType'=>'PlainText','Content'=>$text]]]+($rt?['ReplyTo'=>$rt]:[])+($hd?['Headers'=>$hd]:[])+($att?['Attachments'=>array_map(fn($a)=>['BinaryContent'=>$a['b64'],'Name'=>$a['name'],'ContentType'=>$a['type']],$att)]:[])],['X-ElasticEmail-ApiKey: '.$key]);$id=$r['data']['MessageID']??'';break;
-      default:throw new Exception('Choose your email service in Settings → Messaging → Email.');}
+      default:throw new Exception('Choose your email service in Settings → Connections → Email.');}
     $ok=$r['code']>=200&&$r['code']<300&&!($k==='smtp2go'&&!empty($r['data']['data']['error']));
     Usage::log('email','api_'.$k,1,0,0,null,!$ok);
     if(!$ok){$d=(array)($r['data']??[]);$msg='';foreach([['error','details',0,'message'],['ErrorMessage'],['Messages',0,'Errors',0,'ErrorMessage'],['errors',0,'message'],['data','error'],['message'],['Message'],['Error'],['error']] as $pth){$v=$d;foreach($pth as $x)$v=is_array($v)?($v[$x]??null):null;if(is_string($v)&&$v!==''){$msg=$v;break;}}throw new Exception(self::apis()[$k][0].' refused the email (HTTP '.$r['code'].'): '.($msg!==''?$msg:($r['error']?:mb_substr($r['body'],0,200))).($r['code']===401||$r['code']===403?' – check the API key and that the From email / domain is verified in your '.self::apis()[$k][0].' account.':''));}

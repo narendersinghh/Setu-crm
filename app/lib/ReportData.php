@@ -84,7 +84,7 @@ final class ReportData{
       'sources'=>self::rows($d['sources']??[],'url',14), // title,publisher,year,url
       'tech'=>$tech,'profile'=>self::profile($lead,$a,$comp), // profile: label,you,top,status
       'closing'=>trim((string)($d['closing']??'')),
-      'agency'=>['name'=>setting('company_name'),'phone'=>setting('company_phone'),'email'=>setting('company_email'),'website'=>preg_replace('~^https?://|/$~','',(string)setting('company_website')),'about'=>setting('company_about'),'sender'=>setting('sender_name'),'services'=>self::texts(explode("\n",(string)setting('services')),6)],
+      'agency'=>['name'=>setting('company_name'),'phone'=>setting('company_phone'),'email'=>setting('company_email'),'website'=>preg_replace('~^https?://|/$~','',(string)setting('company_website')),'linkedin'=>linkedin_url(),'about'=>setting('company_about'),'sender'=>setting('sender_name'),'services'=>self::texts(explode("\n",(string)setting('services')),6)],
       'brand'=>['primary'=>setting('brand_primary','#0B0B0B'),'accent'=>setting('brand_accent','#B8860B')],'cur'=>setting('currency_symbol','₹'),
       'book'=>!empty($lead['token'])?Booking::link($lead):'','cta'=>setting('report_cta','Book a free strategy call'),
       'more'=>'This is a short overview. Contact us for the detailed technical report.','pid'=>$pid];}}

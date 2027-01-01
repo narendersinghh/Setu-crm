@@ -39,15 +39,16 @@ final class Proposal{
     if(($lead['proposal_id']??null)===null&&self::kind($lead)==='marketing'&&setting('attach_marketing','0')!=='1')return null;
     return self::forLead($lead);}
   // Prices used on the proposal and in the "does it pay back?" part of the audit report.
-  // one_time / yearly = this proposal; marketing = your normal yearly package (Settings → Pricing); customer_value / close_rate are 0 when not set
+  // one_time / yearly = what this business pays for this proposal; marketing = one year of marketing, the optional extra of a website proposal; customer_value / close_rate are 0 when not set
+  // The order business → proposal → industry → standard price is in Price::get()
   static function offer($lead,$p=false){
     if($p===false)$p=self::forLead($lead);
-    $kind=$p['kind']??self::kind($lead);$n=fn($k)=>isset($p[$k])&&$p[$k]!==null?(float)$p[$k]:null;
+    $kind=$p['kind']??self::kind($lead);$n=fn($k)=>isset($p[$k])&&$p[$k]!==null?(float)$p[$k]:null;$g=Price::get($lead,$p);
     return ['proposal'=>$p,'kind'=>$kind,'name'=>$p['name']??($kind==='website'?'Website development':'Website improvement & marketing'),
-      'one_time'=>$n('price')??($kind==='website'?(float)setting('website_fee','0'):0.0),
-      'yearly'=>$n('yearly')??($kind==='website'?0.0:(float)setting('yearly_fee','0')),
-      'marketing'=>(float)setting('yearly_fee','0'),
-      'customer_value'=>$n('customer_value')??0.0,'close_rate'=>$n('close_rate')??0.0];}
+      'one_time'=>$kind==='website'?$g['website']:($n('price')??0.0),
+      'yearly'=>$kind==='website'?($n('yearly')??0.0):$g['marketing'],
+      'marketing'=>$g['marketing'],
+      'customer_value'=>$g['customer_value'],'close_rate'=>$n('close_rate')??0.0];}
   static function lines($s){return array_values(array_filter(array_map('trim',explode("\n",(string)$s)),'strlen'));}
   private static function sig($p,$lead){return substr(hash_hmac('sha256','prop|'.$p['id'].'|'.$lead['token'],$GLOBALS['CFG']['app_key']),0,12);}
   static function link($lead,$p,$pdf=false){return empty($lead['token'])?'':base_url('proposal.php?t='.$lead['token'].'&p='.$p['id'].'&k='.self::sig($p,$lead).($pdf?'&pdf=1':''));}
@@ -56,11 +57,11 @@ final class Proposal{
   // PDF to attach: your uploaded PDF, otherwise a personal one made from the proposal text. Returns an absolute path
   static function pdf($lead,$p){
     if($p['pdf']&&is_file(ROOT.'/'.$p['pdf']))return ROOT.'/'.$p['pdf'];
-    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),@filemtime(__DIR__.'/ProposalView.php'),PrivateDesign::forProposal()['time']??0])),0,10).'.pdf';
+    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),array_diff_key(self::offer($lead,$p),['proposal'=>1]),Price::vars($lead,$p),@filemtime(__DIR__.'/ProposalView.php'),PrivateDesign::forProposal()['time']??0])),0,10).'.pdf';
     if(!is_file($f)){@mkdir(dirname($f),0755,true);foreach(glob(STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-*.pdf')?:[] as $o)@unlink($o);file_put_contents($f,Report::pdf(ProposalView::pdf($lead,$p),'portrait'));}
     return $f;}
   // Everything of your branding that is printed: a change makes new PDFs
-  static function brand(){$o=[];foreach(['company_name','company_tagline','company_phone','company_email','company_website','company_address','company_logo','company_logo_light','brand_primary','brand_accent','brand_text','font_heading','font_body','website_fee','yearly_fee','price_period','currency','currency_symbol','report_cta','app_url'] as $k)$o[$k]=setting($k);foreach(['company_logo','company_logo_light'] as $k)if($o[$k])$o[$k].='@'.@filemtime(ROOT.'/'.ltrim($o[$k],'/'));return $o;}
+  static function brand(){$o=[];foreach(['company_name','company_tagline','company_phone','company_email','company_website','company_linkedin','company_address','company_logo','company_logo_light','brand_primary','brand_accent','brand_text','font_heading','font_body','website_fee','yearly_fee','price_period','currency','currency_symbol','report_cta','app_url'] as $k)$o[$k]=setting($k);foreach(['company_logo','company_logo_light'] as $k)if($o[$k])$o[$k].='@'.@filemtime(ROOT.'/'.ltrim($o[$k],'/'));return $o;}
   // How a list of businesses would be matched: [['name'=>..,'n'=>..,'kind'=>..],…]
   static function summary($ids){
     if(!$ids)return [];[$in,$v]=DB::in($ids);$o=[];

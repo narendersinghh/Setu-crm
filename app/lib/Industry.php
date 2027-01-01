@@ -48,7 +48,10 @@ final class Industry{
   // Move everything of one industry into another
   static function merge($from,$to){
     $a=self::get($from);$b=self::get($to);if(!$a||!$b||$a['id']===$b['id'])throw new Exception('Choose another industry to merge into.');
-    DB::q('UPDATE leads SET industry_id=? WHERE industry_id=?',[$b['id'],$a['id']]);DB::q('UPDATE proposals SET industry_id=? WHERE industry_id=?',[$b['id'],$a['id']]);DB::q('DELETE FROM industries WHERE id=?',[$a['id']]);self::$all=null;
+    DB::q('UPDATE leads SET industry_id=? WHERE industry_id=?',[$b['id'],$a['id']]);DB::q('UPDATE proposals SET industry_id=? WHERE industry_id=?',[$b['id'],$a['id']]);
+    // Prices: the industry you keep wins, its empty fields take over the other one's
+    $pr=[];foreach(['price','yearly','customer_value'] as $k)if($b[$k]===null&&$a[$k]!==null)$pr[$k]=$a[$k];if($pr)DB::update('industries',$pr,'id=?',[$b['id']]);
+    DB::q('DELETE FROM industries WHERE id=?',[$a['id']]);self::$all=null;
     self::learn($b['id'],$a['name'].','.$a['keywords']);}
   static function delete($id){DB::q('UPDATE leads SET industry_id=NULL WHERE industry_id=?',[(int)$id]);DB::q('UPDATE proposals SET industry_id=NULL WHERE industry_id=?',[(int)$id]);DB::q('DELETE FROM industries WHERE id=?',[(int)$id]);self::$all=null;}
   // Numbers for the industries page

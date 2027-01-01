@@ -132,3 +132,16 @@ input::placeholder,textarea::placeholder{color:var(--mut2)}
 .hero .al-ok{color:var(--green)}.hero .al-warn{color:var(--amber)}.hero .al-err{color:var(--rose)}
 .uc-h .hi,.rcp3-h .hi,.rcp2-h .hi,.srcc .hi{background:var(--s);color:var(--c)}
 .tbl th{letter-spacing:.03em}
+
+/* Tabs of pages that share one menu entry */
+.gt{display:flex;gap:4px;margin:-4px 0 18px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}.gt::-webkit-scrollbar{display:none}
+.gt a{flex:none;display:inline-flex;align-items:center;gap:8px;padding:11px 14px;font-weight:600;font-size:13.5px;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px}
+.gt a:hover{color:var(--ink)}.gt a.on{color:var(--ink);border-color:var(--pri)}.gt a.on .ic{color:var(--pri)}.gt em{font-style:normal;font-size:11.5px;background:var(--pris);color:var(--pri);border-radius:20px;padding:1px 8px}
+.ndot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-left:6px}
+.adv{margin-top:16px;border-top:1px solid var(--line);padding-top:4px}.adv summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--ink);padding:11px 0;width:max-content}.adv summary small{color:var(--mut);font-weight:500}.adv .fg{margin-top:6px}
+.st2{margin:-4px 0 16px;width:max-content;max-width:100%}summary.card-h{cursor:pointer}details.card:not([open]) .card-h{margin-bottom:0}
+.ppc{position:relative}.ppm{margin-left:auto}.ppm .ddm button.red{color:var(--rose)}.ppq{display:block;max-width:340px;margin:0 0 14px}
+.sb nav .ng:first-child{margin-top:0}
+.ppq input{margin:0}.sb nav .ng+a{margin-top:0}.sb nav a[href*="r=settings"],.sb nav a[href*="r=team"]{margin-top:16px}
+.mtabs+.gt{margin-top:6px}summary.card-h h3::after{content:'▾';margin-left:8px;color:var(--mut);font-size:12px}details[open]>summary.card-h h3::after{content:'▴'}summary.card-h{list-style:none}summary.card-h::-webkit-details-marker{display:none}
+@media(max-width:700px){.gt{flex-wrap:wrap;gap:0 2px;margin-bottom:14px}.gt a{padding:9px 9px;font-size:13px;gap:5px}.gt a>.ic{display:none}.mtabs{flex-wrap:nowrap!important}.mtabs a .hi{display:none}.mtabs a{padding:9px 13px!important}}

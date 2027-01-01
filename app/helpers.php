@@ -42,7 +42,14 @@ function denied($msg='You do not have access to that page.'){flash($msg,'err');r
 // Number with separators: 17,28,000 for Indian rupees, 1,728,000 otherwise
 function nf($n,$dec=0){$s=number_format((float)$n,$dec,'.',',');if(setting('currency','INR')!=='INR'||abs((float)$n)<99999.5)return $s;
   [$i,$d]=array_pad(explode('.',str_replace(',','',$s)),2,'');$g=$i[0]==='-'?'-':'';$i=ltrim($i,'-');return $g.preg_replace('/\B(?=(\d{2})+$)/',',',substr($i,0,-3)).','.substr($i,-3).($d!==''?'.'.$d:'');}
-// A yearly price as you want it shown (Settings → Prices & services): "₹72,000 a year" or "₹6,000 a month"
+// Your LinkedIn page from the company profile: full address, or '' when it is empty or not a LinkedIn address
+function linkedin_url($u=null){$u=trim((string)($u??setting('company_linkedin')));if($u==='')return '';if(!preg_match('~^https?://~i',$u))$u='https://'.ltrim($u,'/');
+  return preg_match('~^https?://(?:[a-z0-9-]+\.)?linkedin\.com/((?:in|company|school|showcase)/[^/?#\s"<>]+)~i',$u,$m)?'https://www.linkedin.com/'.$m[1].'/':'';}
+// The same without https://www. for print
+function linkedin_short(){return preg_replace('~^https://www\.|/$~','',linkedin_url());}
+// Ready link for a contact line, '' when there is none. $print = show the address (PDF)
+function linkedin_link($print=false,$style='color:inherit'){$u=linkedin_url();return $u===''?'':'<a href="'.e($u).'" style="'.$style.'"'.($print?'':' target="_blank" rel="noopener"').'>'.e($print?linkedin_short():'LinkedIn').'</a>';}
+// A yearly price as you want it shown (page Prices): "₹72,000 a year" or "₹6,000 a month"
 function price_monthly(){return setting('price_period','year')==='month';}
 function price_yearly($v){return price_monthly()?money(round($v/12)).' a month':money($v).' a year';}
 function money($n,$dec=0){return setting('currency_symbol','₹').nf($n,$dec);}
@@ -145,10 +152,10 @@ function require_login(){if(!user()){redirect('index.php?r=login');}}
 function lead_vars($lead,$extra=[]){
   $r=DB::row('SELECT token FROM reports WHERE lead_id=? ORDER BY id DESC LIMIT 1',[$lead['id']]);
   $cn=($lead['contact_name']??'')?:'Sir/Madam';
-  return $extra+['contact_name'=>$cn,'first_name'=>explode(' ',$cn)[0],'booking_link'=>Booking::link($lead),'service'=>$lead['service']??'','status'=>crm_statuses()[$lead['status']??'new'][0]??'','business_name'=>$lead['name'],'category'=>$lead['category'],'address'=>$lead['address'],'city'=>$lead['city']?:'','phone'=>$lead['phone'],'email'=>$lead['email'],'website'=>$lead['website'],'rating'=>$lead['rating'],'reviews'=>$lead['reviews'],'keyword'=>$lead['keyword']??'','agency_name'=>setting('company_name'),'agency_phone'=>setting('company_phone'),'agency_email'=>setting('company_email'),'agency_website'=>setting('company_website'),'agency_address'=>setting('company_address'),'sender_name'=>setting('sender_name',setting('company_name')),'report_link'=>$r?base_url('report.php?t='.$r['token']):'','currency'=>setting('currency','INR'),'currency_symbol'=>setting('currency_symbol','₹'),'yearly_fee'=>number_format((float)setting('yearly_fee','60000')),'package_price'=>price_yearly((float)setting('yearly_fee','60000')),'website_fee'=>number_format((float)setting('website_fee','25000'))];}
+  return $extra+(isset($extra['package_price'])?[]:Price::vars($lead))+['contact_name'=>$cn,'first_name'=>explode(' ',$cn)[0],'booking_link'=>Booking::link($lead),'service'=>$lead['service']??'','status'=>crm_statuses()[$lead['status']??'new'][0]??'','business_name'=>$lead['name'],'category'=>$lead['category'],'address'=>$lead['address'],'city'=>$lead['city']?:'','phone'=>$lead['phone'],'email'=>$lead['email'],'website'=>$lead['website'],'rating'=>$lead['rating'],'reviews'=>$lead['reviews'],'keyword'=>$lead['keyword']??'','agency_name'=>setting('company_name'),'agency_phone'=>setting('company_phone'),'agency_email'=>setting('company_email'),'agency_website'=>setting('company_website'),'agency_linkedin'=>linkedin_url(),'agency_address'=>setting('company_address'),'sender_name'=>setting('sender_name',setting('company_name')),'report_link'=>$r?base_url('report.php?t='.$r['token']):'','currency'=>setting('currency','INR'),'currency_symbol'=>setting('currency_symbol','₹')];}
 function crm_statuses(){return ['new'=>['New','blue'],'contacted'=>['Contacted','teal'],'qualified'=>['Qualified','purple'],'meeting'=>['Meeting booked','orange'],'proposal'=>['Proposal sent','gold'],'won'=>['Won','green'],'lost'=>['Lost','red']];}
 function sbadge($s){$a=crm_statuses()[$s]??[ucfirst((string)$s),'gray'];return '<span class="bdg bdg-'.$a[1].'">'.e($a[0]).'</span>';}
-function lead_sources(){return ['maps'=>['Map scraper','orange','map'],'manual'=>['Manual','gray','edit'],'website'=>['Website form','blue','globe'],'facebook'=>['Meta / Facebook ads','purple','target'],'google'=>['Google Ads','green','zap'],'webhook'=>['Webhook / API','teal','plug'],'import'=>['CSV import','gray','upload'],'booking'=>['Booking page','orange','cal']];}
+function lead_sources(){return ['maps'=>['Google Maps','orange','map'],'manual'=>['Manual','gray','edit'],'website'=>['Website form','blue','globe'],'facebook'=>['Meta / Facebook ads','purple','target'],'google'=>['Google Ads','green','zap'],'webhook'=>['Webhook / API','teal','plug'],'import'=>['CSV import','gray','upload'],'booking'=>['Booking page','orange','cal']];}
 function srcbadge($s){$a=lead_sources()[$s]??[ucfirst((string)$s),'gray','link'];return '<span class="src-b src-'.$a[1].'">'.icon($a[2]).e($a[0]).'</span>';}
 function pbar($pct,$msg=''){$pct=(int)$pct;return '<div class="pb" title="'.e($msg).'"><i style="width:'.$pct.'%"></i></div><small class="pbm">'.$pct.'% · '.e(mb_strimwidth($msg,0,46,'…')).'</small>';}
 // "Send pitch" window (own function, so its variables stay separate from the page)
@@ -165,20 +172,28 @@ function design_picker($form,$sel='',$keep=false,$name='design'){
   return $o.'</div>';}
 // Settings hub: top module tabs → left menu items [key,label,icon,url]. Pages like AI, Templates, Team, Usage, Updates live here too.
 function settings_map(){
-  $s=fn($t)=>url('settings',['tab'=>$t]);
-  $m=['general'=>['General','Company, brand & AI','grid','indigo',[['company','Company','grid',$s('company')],['branding','Brand & PDF design','image',$s('branding')],['ai','AI connection','spark',url('ai')]]],
-  'channels'=>['Messaging','Email, WhatsApp, calls','msg','green',[['email','Email','mail',$s('email')],['whatsapp','WhatsApp','wa',$s('whatsapp')],['voice','AI voice calls','mic',$s('voice')]]],
-  'prospecting'=>['Prospecting','Maps, audits, outreach','map','orange',[['data','Map scraper & audits','map',$s('data')],['pricing','Prices & services','tag',$s('pricing')],['pdf','Report delivery','file',$s('pdf')],['outreach','Outreach sending','send',$s('outreach')],['templates','Messages & designs','layers',url('templates')],['mcp','Connect AI tools (MCP)','plug',url('mcp')]]],
-  'crm'=>['CRM','Capture, fields, calendar','users','teal',[['capture','Lead capture','plug',$s('capture')],['fields','Custom fields','list',$s('fields')],['appointments','Appointments & calendar','cal',$s('appointments')]]],
-  'system'=>['System','Scheduler & API usage','sliders','violet',[['scheduler','Background scheduler','zap',$s('scheduler')],['usage','API usage & costs','activity',url('usage')]]]];
-
+  $s=fn($t)=>url('settings',['tab'=>$t]);$pro=mod('prospecting');$set=can('settings');
+  $m=['company'=>['Company','Logo, contact, colours','grid','indigo',[['company','Company details','grid',$s('company')],['branding','Colours & fonts','image',$s('branding')]]],
+  'connect'=>['Connections','Maps, AI, email, chat','plug','green',[['data','Google Maps','map',$s('data')],['ai','AI','spark',url('ai')],['email','Email','mail',$s('email')],['whatsapp','WhatsApp','wa',$s('whatsapp')],['voice','AI phone calls','mic',$s('voice')],['mcp','AI assistants','link',url('mcp')]]],
+  'sending'=>['Reports & sending','Audits and rules','send','orange',[['pdf','Audit reports','file',$s('pdf')],['outreach','Sending rules','send',$s('outreach')]]],
+  'crm'=>['Leads & calendar','Forms, fields, meetings','users','teal',[['capture','Leads from forms & ads','plug',$s('capture')],['fields','Extra lead fields','list',$s('fields')],['appointments','Meetings & calendar','cal',$s('appointments')]]],
+  'system'=>['Team & system','Users, updates, costs','shield','violet',[['team','Team','shield',url('team')],['modules','Modules','layers',url('modules')],['updates','Updates','refresh',url('updates')],['usage','API costs','activity',url('usage')],['scheduler','Background work','zap',$s('scheduler')]]]];
+  $ok=fn($i)=>$i[0]==='team'?can('team'):($i[0]==='modules'?is_super():$set&&($pro||!in_array($i[0],['mcp','pdf','outreach'],true)));
+  foreach($m as $g=>$x){$m[$g][4]=array_values(array_filter($x[4],$ok));if(!$m[$g][4])unset($m[$g]);}
   return $m;}
 // Opens the settings shell (top tabs + left menu). Close with settings_end().
 function settings_start($key){
-  $M=settings_map();$grp='general';foreach($M as $g=>$x)foreach($x[4] as $i)if($i[0]===$key)$grp=$g;
-  $o='<div class="mtabs">';foreach($M as $g=>[$lb,$ds,$ic,$c,$items]){$off=$g==='prospecting'&&!mod('prospecting');$o.='<a href="'.e($items[0][3]).'" class="c-'.$c.($grp===$g?' on':'').($off?' off':'').'"><span class="hi">'.icon($ic).'</span><span>'.e($lb).'<small>'.($off?'Module off':e($ds)).'</small></span></a>';}
-  if(count($M[$grp][4])===1)return $o.'</div><div><div class="col">';
-  $o.='</div><div class="sl"><nav class="snav c-'.$M[$grp][3].'"><div class="ng2">'.e($M[$grp][0]).'</div>';
-  foreach($M[$grp][4] as [$k,$lb,$ic,$u])$o.='<a href="'.e($u).'" class="'.($k===$key?'on':'').'" title="'.e($lb).'">'.icon($ic).'<span>'.e($lb).'</span></a>';
-  return $o.'</nav><div class="col">';}
+  $M=settings_map();$grp=array_key_first($M);foreach($M as $g=>$x)foreach($x[4] as $i)if($i[0]===$key)$grp=$g;$nu=!empty(jd(setting('update_cache'))['available']);
+  $o='<div class="mtabs">';foreach($M as $g=>[$lb,$ds,$ic,$c,$items])$o.='<a href="'.e($items[0][3]).'" class="c-'.$c.($grp===$g?' on':'').'"><span class="hi">'.icon($ic).'</span><span>'.e($lb).($g==='system'&&$nu?' <i class="ndot" title="Update available"></i>':'').'<small>'.e($ds).'</small></span></a>';
+  $o.='</div>';if(count($M[$grp][4])===1)return $o.'<div><div class="col">';
+  $o.='<nav class="gt">';foreach($M[$grp][4] as [$k,$lb,$ic,$u])$o.='<a href="'.e($u).'" class="'.($k===$key?'on':'').'">'.icon($ic).e($lb).($k==='updates'&&$nu?'<i class="ndot"></i>':'').'</a>';
+  return $o.'</nav><div><div class="col">';}
 function settings_end(){return '</div></div>';}
+// Pages that belong together and share one menu entry: tabs at the top of each of them
+function page_group($r){
+  $G=['prospects'=>[['prospects','All businesses','db'],['reports','Audit reports','file'],['outbox','WhatsApp to send','wa']],'prices'=>[['prices','Prices','tag'],['proposals','Proposals','layers'],['industries','Industries','grid'],['templates','Messages','msg']]];
+  foreach($G as $g=>$it)if(in_array($r,array_column($it,0),true))return [$g,array_values(array_filter($it,fn($x)=>$x[0]!=='templates'||can('templates')))];
+  return null;}
+function page_tabs($r){$g=page_group($r);if(!$g)return '';$o='<nav class="gt">';
+  foreach($g[1] as [$k,$lb,$ic]){$n=$k==='outbox'?(int)DB::val("SELECT COUNT(*) FROM messages WHERE channel='whatsapp' AND direction='out' AND status='queued'"):0;$o.='<a href="'.e(url($k)).'" class="'.($k===$r?'on':'').'">'.icon($ic).e($lb).($n?'<em>'.$n.'</em>':'').'</a>';}
+  return $o.'</nav>';}

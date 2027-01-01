@@ -219,7 +219,7 @@ final class DesignMagazine{
   private static function title($v){ // business name; a name only in an Indian script becomes "Dentist in Pune" in the PDF
     $n=$v['name'];if(self::$pdf&&!self::$c['own']&&preg_match('/[\x{0900}-\x{0DFF}]/u',$n))$n=self::latin($n)?:(($v['category']?:'Your business').($v['city']!==''?' in '.$v['city']:''));return $n;}
   private static function contact($v){$a=$v['agency'];$o=[];
-    if($a['phone'])$o[]=['Call or WhatsApp',$a['phone'],'tel:'.preg_replace('/[^\d+]/','',$a['phone'])];if($a['email'])$o[]=['Email',$a['email'],'mailto:'.$a['email']];if($a['website'])$o[]=['Website',$a['website'],safe_url('https://'.$a['website'])];return $o;}
+    if($a['phone'])$o[]=['Call or WhatsApp',$a['phone'],'tel:'.preg_replace('/[^\d+]/','',$a['phone'])];if($a['email'])$o[]=['Email',$a['email'],'mailto:'.$a['email']];if($a['website'])$o[]=['Website',$a['website'],safe_url('https://'.$a['website'])];if(!empty($a['linkedin']))$o[]=['LinkedIn',linkedin_short(),$a['linkedin']];return $o;}
   private static function ending($v){return $v['closing']!==''?$v['closing']:'Thank you for reading. If you have a question about anything in this report, we are happy to answer it.';}
 
   // ---------- Online version ----------
