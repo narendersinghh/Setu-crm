@@ -98,7 +98,7 @@ final class Automation{
       case 'webhook':
         $u=$s['url']??'';if(!preg_match('~^https?://~',$u))return ['msg'=>'Skipped webhook – invalid URL'];
         $data=array_intersect_key($l,array_flip(['id','name','contact_name','email','phone','city','website','source','status','tags','service','deal_value']))+['custom'=>jd($l['custom']),'link'=>base_url('index.php?r=lead&id='.$l['id'])];
-        $r=http($u,['json'=>$data,'timeout'=>15]);return ['msg'=>'Webhook HTTP '.$r['code']];}
+        $r=http($u,['json'=>$data,'timeout'=>15,'public'=>'any']);return ['msg'=>'Webhook HTTP '.$r['code'].($r['code']?'':' · '.$r['error'])];}
     return ['msg'=>'Unknown step '.$t];}
   private static function log($rid,$i,$m){DB::q("UPDATE automation_runs SET log=CONCAT(COALESCE(log,''),?) WHERE id=?",['['.date('d M H:i').'] Step '.$i.': '.$m."\n",$rid]);}
   static function end($rid,$st,$m){DB::update('automation_runs',['status'=>$st,'next_at'=>null],'id=?',[$rid]);self::log($rid,'end',$m);}

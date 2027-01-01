@@ -151,9 +151,9 @@ final class Auditor{
     $P(88,'Website audit complete');
     return ['score'=>self::score($ch),'checks'=>$ch,'meta'=>$m,'cats'=>self::cats($ch,self::WEB_CATS)];}
   private static function sslDays($host){
-    if(!public_ip('https://'.$host))return null;
+    if(!($ip=public_ip('https://'.$host)))return null;
     $ctx=stream_context_create(['ssl'=>['capture_peer_cert'=>true,'verify_peer'=>false,'verify_peer_name'=>false,'SNI_enabled'=>true,'peer_name'=>$host]]);
-    $c=@stream_socket_client('ssl://'.$host.':443',$en,$es,8,STREAM_CLIENT_CONNECT,$ctx);
+    $c=@stream_socket_client('ssl://'.(strpos($ip,':')!==false?'['.$ip.']':$ip).':443',$en,$es,8,STREAM_CLIENT_CONNECT,$ctx);
     if(!$c)return null;
     $p=stream_context_get_params($c);fclose($c);
     $i=@openssl_x509_parse($p['options']['ssl']['peer_certificate']??'');

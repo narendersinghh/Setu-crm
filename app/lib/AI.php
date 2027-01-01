@@ -43,7 +43,7 @@ final class AI{
     $body[$p==='openai'?'max_completion_tokens':'max_tokens']=$max;
     $h=['Authorization: Bearer '.$key];
     if($p==='openrouter'){$h[]='HTTP-Referer: '.base_url();$h[]='X-Title: Setu';}
-    $r=self::retry(fn()=>http_json($base.'/chat/completions',['json'=>$body,'headers'=>$h,'timeout'=>min(240,(int)($o['deadline']??240)),'tick'=>$o['tick']??null]),time()+(int)($o['deadline']??240));
+    $r=self::retry(fn()=>http_json($base.'/chat/completions',['json'=>$body,'headers'=>$h,'timeout'=>min(240,(int)($o['deadline']??240)),'tick'=>$o['tick']??null]+($p==='custom'?['public'=>'any']:[])),time()+(int)($o['deadline']??240));
     if(!empty($r['aborted']))throw new Aborted('Stopped by user');
     $in=$r['data']['usage']['prompt_tokens']??0;$out=$r['data']['usage']['completion_tokens']??0;
     self::count(Usage::log($p,$op,1,$in,$out,$model,$r['code']!==200),$in,$out);

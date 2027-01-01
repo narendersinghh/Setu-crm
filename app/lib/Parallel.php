@@ -56,6 +56,7 @@ final class Parallel{
     foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued' AND attempts>=3 AND claim IS NULL") as $it)self::giveUp($it,'The server stopped the parallel engine several times.');
     $bad=!$key||!$model||$pv==='custom'&&!preg_match('~^https?://~i',setting('ai_custom_url'));
     if($bad){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'No API key, model or custom base URL set in AI Connection.');return;}
+    if($pv==='custom'&&net_pin(setting('ai_custom_url'),true)===null){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'The custom AI address is not a public web address.');return;}
     $mh=curl_multi_init();$act=[];$t0=time();$budget=150;$beat=0;$n=self::slots();
     $start=function()use(&$act,$mh,$pv,$model,$key,$n){
       // The limit counts all workers together, not each one
@@ -72,6 +73,7 @@ final class Parallel{
           $st->buf.=$d;
           while(($i=strpos($st->buf,"\n"))!==false){$ln=rtrim(substr($st->buf,0,$i),"\r");$st->buf=substr($st->buf,$i+1);if(strncmp($ln,'data:',5))continue;$j=trim(substr($ln,5));if($j===''||$j==='[DONE]')continue;$e=json_decode($j,true);if(is_array($e))self::event($pv,$e,$st);}
           return strlen($d);}]);
+      if($pv==='custom')curl_setopt($ch,CURLOPT_RESOLVE,net_pin($url,true)??[parse_url($url,PHP_URL_HOST).':'.(parse_url($url,PHP_URL_PORT)?:(stripos($url,'https')===0?443:80)).':203.0.113.1']);
       curl_multi_add_handle($mh,$ch);
       $sid=DB::insert('job_steps',['lead_id'=>$it['lead_id'],'kind'=>'ai','step'=>'Writing the report (parallel engine'.((int)$it['attempts']>1?', try '.(int)$it['attempts']:'').')','status'=>'run','model'=>mb_substr($model,0,90),'detail'=>'Sent to the AI – waiting for the first words']);
       DB::update('ai_batch',['step_id'=>$sid],'id=?',[$it['id']]);

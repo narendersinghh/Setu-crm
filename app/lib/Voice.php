@@ -55,8 +55,8 @@ final class Voice{
         $esc=fn($s)=>substr(json_encode((string)$s,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),1,-1);
         $body=tpl($S('voice_body'),array_map($esc,['phone'=>$to,'task'=>$task,'first_message'=>$first,'webhook'=>$hook]+$vars));
         $h=[];foreach(jd($S('voice_headers')) as $k=>$v)$h[]=$k.': '.$v;
-        $r=http($S('voice_url'),['body'=>$body,'headers'=>array_merge(['Content-Type: application/json'],$h),'timeout'=>30]);
-        if($r['code']<200||$r['code']>=300)throw new Exception('Voice API HTTP '.$r['code'].': '.substr($r['body'],0,300));
+        $r=http($S('voice_url'),['body'=>$body,'headers'=>array_merge(['Content-Type: application/json'],$h),'timeout'=>30,'public'=>'any']);
+        if($r['code']<200||$r['code']>=300)throw new Exception('Voice API HTTP '.$r['code'].': '.substr($r['body']?:$r['error'],0,300));
         $d=json_decode($r['body'],true);return is_array($d)?($d['id']??$d['call_id']??$d['attempt_id']??''):'';}
     throw new Exception('Unknown voice provider');}
   // Find the first matching key anywhere in a nested payload
