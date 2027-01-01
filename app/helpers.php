@@ -76,6 +76,7 @@ function cbadge($s){$m=['searching'=>['Searching','blue'],'ready'=>['Ready','gre
 function chbadge($s){$m=['sent'=>'teal','delivered'=>'teal','read'=>'green','opened'=>'green','failed'=>'red','manual'=>'gold','queued'=>'blue'];return $s?'<span class="bdg bdg-'.($m[$s]??'gray').'">'.e(stname($s)).'</span>':'<span class="muted">—</span>';}
 // Readable names of channels and of states that come from the database or a phone provider
 function chname($c){return ['whatsapp'=>'WhatsApp','email'=>'Email','auto'=>'Automation','call'=>'Phone call','other'=>'Other'][$c]??ucfirst((string)$c);}
+function pl($n,$one,$many=null){return nf($n).' '.((int)$n===1?$one:($many??$one.'s'));}
 function stname($s){return ['done'=>'Finished','completed'=>'Finished','ended'=>'Finished','in-progress'=>'In progress','no_show'=>'No-show','manual'=>'Sent by hand','queued'=>'Ready to send'][$s]??ucfirst(str_replace(['_','-'],' ',(string)$s));}
 function phone_norm($p){
   $p=trim((string)$p);

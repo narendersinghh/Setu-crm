@@ -37,19 +37,19 @@ final class Outreach{
   // Options of the "Send pitch" window
   static function posted(){$g=fn($k)=>is_string($_POST[$k]??null)?trim($_POST[$k]):'';return ['what'=>$g('what'),'channels'=>(array)($_POST['ch']??[]),'prop_n'=>$g('prop_n'),'prop_w'=>$g('prop_w'),'design'=>$g('design'),'subject'=>$g('subject'),'wa_text'=>$g('wa_text'),'email_text'=>$g('email_text'),'tw'=>$g('tw'),'te'=>$g('te'),'again'=>!empty($_POST['again'])];}
   static function bulk($a,$ids){
-    if(!$ids)return 'Select at least one lead.';
+    if(!$ids)return 'Tick at least one first.';
     if($a==='initiate'){Proposal::choose($ids,$_POST['ip_n']??null,'website');Proposal::choose($ids,$_POST['ip_w']??null,'marketing');if(($_POST['idesign']??'')!=='')self::design($ids,$_POST['idesign']);}
-    if($a==='initiate')return self::initiate($ids,['auto'=>!empty($_POST['auto']),'pw'=>$_POST['pw']??0,'pn'=>$_POST['pn']??0]).' lead(s) queued for audit & report.';
+    if($a==='initiate')return pl(self::initiate($ids,['auto'=>!empty($_POST['auto']),'pw'=>$_POST['pw']??0,'pn'=>$_POST['pn']??0]),'report').' started. Follow the progress under Activity.';
     if($a==='pitch'){$o=self::posted();return self::pitch($ids,$o);}
     [$in,$v]=DB::in($ids);
-    if($a==='contact'){$n=0;foreach(DB::all("SELECT l.id FROM leads l WHERE l.id IN ($in) AND EXISTS(SELECT 1 FROM reports r WHERE r.lead_id=l.id)",$v) as $l){DB::update('leads',['abort_flag'=>0],'id=?',[$l['id']]);self::schedule($l['id']);$n++;}return $n.' lead(s) scheduled for outreach'.($n<count($ids)?' (leads without a report were skipped)':'').'.';}
+    if($a==='contact'){$n=0;foreach(DB::all("SELECT l.id FROM leads l WHERE l.id IN ($in) AND EXISTS(SELECT 1 FROM reports r WHERE r.lead_id=l.id)",$v) as $l){DB::update('leads',['abort_flag'=>0],'id=?',[$l['id']]);self::schedule($l['id']);$n++;}return $n.' message'.($n===1?'':'s').' scheduled'.($n<count($ids)?' (leads without a report were skipped)':'').'.';}
     if($a==='won'||$a==='lost'){foreach($ids as $i){stage($i,$a,'Marked as '.($a==='won'?'Won':'Not interested'));if($a==='won')self::promote($i,'won');elseif(DB::val('SELECT is_lead FROM leads WHERE id=?',[$i]))CRM::setStatus($i,'lost');}return count($ids).' updated.';}
     if($a==='promote'){foreach($ids as $i)self::promote($i);return count($ids).' moved to Leads.';}
-    if($a==='abort')return Queue::abort($ids).' process(es) stopped.';
-    if(strpos($a,'status:')===0){$st=substr($a,7);if(isset(crm_statuses()[$st]))foreach($ids as $i)CRM::setStatus($i,$st);return count($ids).' lead(s) updated.';}
+    if($a==='abort')return Queue::abort($ids).' stopped.';
+    if(strpos($a,'status:')===0){$st=substr($a,7);if(isset(crm_statuses()[$st]))foreach($ids as $i)CRM::setStatus($i,$st);return pl(count($ids),'business','businesses').' updated.';}
     if($a==='delete'){
       foreach(DB::all("SELECT id FROM appointments WHERE status='scheduled' AND start_at>NOW() AND lead_id IN ($in)",$v) as $ap)try{GCal::cancel($ap['id']);}catch(Throwable $e){logmsg('Calendar: '.$e->getMessage());}
-      foreach(DB::all("SELECT pdf FROM reports WHERE lead_id IN ($in)",$v) as $r)@unlink(ROOT.'/'.$r['pdf']);foreach(['reports','events','messages','job_steps','ai_batch'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM jobs WHERE type NOT IN ('search','auto','proposal') AND ref_id IN ($in)",$v);foreach(['appointments','calls','automation_runs','proposals'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM leads WHERE id IN ($in)",$v);return count($ids).' lead(s) deleted.';}
+      foreach(DB::all("SELECT pdf FROM reports WHERE lead_id IN ($in)",$v) as $r)@unlink(ROOT.'/'.$r['pdf']);foreach(['reports','events','messages','job_steps','ai_batch'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM jobs WHERE type NOT IN ('search','auto','proposal') AND ref_id IN ($in)",$v);foreach(['appointments','calls','automation_runs','proposals'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM leads WHERE id IN ($in)",$v);return pl(count($ids),'business','businesses').' deleted.';}
     return 'Unknown action';}
   static function csv($rows){
     header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="setu-'.date('Ymd-His').'.csv"');

@@ -18,7 +18,7 @@ if(is_post()){
     if($a==='import'&&$adm){
       if(empty($_FILES['csv']['tmp_name'])||!is_uploaded_file($_FILES['csv']['tmp_name']))throw new Exception('Choose a CSV file.');
       [$n,$m,$bad]=CRM::import($_FILES['csv']['tmp_name']);
-      flash($n.' lead(s) imported.'.($m?' '.$m.' row(s) were added to leads you already have.':'').($bad?' '.count($bad).' row(s) could not be read: '.implode(', ',array_slice($bad,0,20)).'.':''),$bad?'warn':'ok');redirect(url('leads',['src'=>'import']));}
+      flash($n.' lead'.($n===1?'':'s').' imported.'.($m?' '.$m.' '.($m===1?'row was':'rows were').' added to leads you already have.':'').($bad?' '.count($bad).' row(s) could not be read: '.implode(', ',array_slice($bad,0,20)).'.':''),$bad?'warn':'ok');redirect(url('leads',['src'=>'import']));}
   }catch(Throwable $e){flash(e($e->getMessage()),'err');$_SESSION['old']=$_POST;}
   redirect(url('lead_new',['tab'=>$tab]));}
 $o=$_SESSION['old']??[];unset($_SESSION['old']);

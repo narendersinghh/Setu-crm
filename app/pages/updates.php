@@ -4,7 +4,7 @@ if(is_post()){
   $a=$_POST['a']??'';
   try{
     if($a==='check'){Updater::check(true);flash('Checked GitHub for updates.');}
-    if($a==='apply'){$n=Updater::apply();flash('Downloaded and installed '.$n.' changed file(s) from '.(Updater::mode()==='commit'?'the latest commit':'the latest release').'. Your data, settings and uploads were not touched. Finishing database update…');redirect(url('updates',['migrate'=>1]));}
+    if($a==='apply'){$n=Updater::apply();flash('Downloaded and installed '.$n.' changed file'.($n===1?'':'s').' from '.(Updater::mode()==='commit'?'the latest commit':'the latest release').'. Your data, settings and uploads were not touched. Finishing database update…');redirect(url('updates',['migrate'=>1]));}
     if($a==='cron_install'){flash(Cron::install()?'Server cron job installed automatically ✅':'This host does not allow adding cron jobs from PHP. No problem – the built-in automatic scheduler keeps everything running.',Cron::installed()?'ok':'warn');}
     if($a==='cron_kick'){Cron::kick(true);flash('Scheduler started.');}
     if($a==='repo'){Settings::set('update_repo',trim($_POST['repo'])?:Updater::REPO);Settings::set('update_mode',($_POST['mode']??'')==='commit'?'commit':'release');Settings::set('update_branch',trim($_POST['branch'])?:'main');if(($_POST['token']??'')!=='')Settings::set('github_token',trim($_POST['token']));elseif(!empty($_POST['clear_token']))Settings::set('github_token','');Updater::check(true);flash('Update source saved.');}

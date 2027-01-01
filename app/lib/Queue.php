@@ -63,7 +63,7 @@ final class Queue{
       $msg='Timed out – the server stopped this step after '.$min.' min (often a slow AI model or a host time limit).';
       if(in_array($j['type'],['audit','report','contact'],true)){DB::q("UPDATE job_steps SET status='err',detail=? WHERE job_id=? AND status='run'",['The server stopped this step (time limit or crash).',$j['id']]);DB::insert('job_steps',['lead_id'=>$j['ref_id'],'job_id'=>$j['id'],'kind'=>'step','step'=>mb_substr($msg,0,190),'status'=>'err']);}
       if($j['attempts']<2&&!in_array($j['type'],['search','prices','aipar','proposal'],true)){DB::q("UPDATE jobs SET status='pending',locked_at=NULL,error=? WHERE id=?",[$msg.' Retrying…',$j['id']]);continue;}
-      self::fail($j,new Exception($msg.' Try again, or choose a faster AI model in AI Connection.'),true);}}
+      self::fail($j,new Exception($msg.' Try again, or choose a faster AI model in Settings → Connections → AI.'),true);}}
   private static function fail($j,$e,$final=false){
     $msg=$e->getMessage();
     if(self::cancelled($j['id']))return;

@@ -97,3 +97,10 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px}.chk{min-height:40
 .ck small{font-size:12px}.cal .ev b{font-weight:700}.cal .ev i{font-style:normal}
 @media(max-width:700px){.ap-a .btn-xs{min-height:40px}.cal .ev i,.cal .ev span{display:none}.cal .ev{min-height:28px;display:flex;align-items:center;justify-content:center;letter-spacing:0}.wl,.err-t+.lnk{min-height:36px}.ltab{gap:2px}}
 @media(max-width:700px){.card-f{flex-wrap:wrap}.card-f>.row.nw{margin-left:0!important;width:100%}.card-f>.row.nw>input{flex:1;width:auto!important;min-width:0}}
+.ap-r .ap-c{display:flex;flex-wrap:wrap;gap:3px 12px}.ap-c .lnk{display:inline-flex}.ap-t small{display:block;margin:1px 0 0}
+.tbl.ld td:nth-child(6){max-width:112px}.tbl.ld .ctc span{max-width:176px;overflow:hidden;text-overflow:ellipsis}.tbl.ld .act{white-space:nowrap}
+@media(max-width:700px){.tbl.stk td.hd{display:block}.tbl.stk td.act .ib{width:40px!important}.tbl.ld td:nth-child(6){max-width:none}.tbl.ld .ctc span{max-width:100%}}
+.tbl,.tbl b,.tbl td{overflow-wrap:break-word}.md-b.lg>.md-f,#pf~.md .md-b.lg>.md-f{bottom:-6vh}
+@media(max-width:700px){.pr-t th:nth-child(1),.pr-t th:nth-child(4),.pr-t th:nth-child(5),.pr-t tr:not(.pr-g) td:nth-child(1),.pr-t tr:not(.pr-g) td:nth-child(4),.pr-t tr:not(.pr-g) td:nth-child(5){display:none}.pr-t td,.pr-t th{padding-left:10px;padding-right:10px}}
+#pt-ai .btn{white-space:normal;text-align:left;height:auto}
+[data-theme=dark]{--glow:rgba(255,255,255,.035);--glow2:rgba(255,255,255,.02)}

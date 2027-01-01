@@ -55,7 +55,7 @@ final class Parallel{
     // (a request that was cut off three times is written on its own instead of being sent and paid again and again)
     foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued' AND attempts>=3 AND claim IS NULL") as $it)self::giveUp($it,'The server stopped the parallel engine several times.');
     $bad=!$key||!$model||$pv==='custom'&&!preg_match('~^https?://~i',setting('ai_custom_url'));
-    if($bad){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'No API key, model or custom base URL set in AI Connection.');return;}
+    if($bad){foreach(DB::all("SELECT * FROM ai_batch WHERE mode='parallel' AND status='queued'") as $it)self::giveUp($it,'No API key, model or custom base URL set in Settings → Connections → AI.');return;}
     $mh=curl_multi_init();$act=[];$t0=time();$budget=150;$beat=0;$n=self::slots();
     $start=function()use(&$act,$mh,$pv,$model,$key,$n){
       // The limit counts all workers together, not each one
