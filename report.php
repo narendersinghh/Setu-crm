@@ -1,7 +1,7 @@
 <?php
 // Public report: report.php?t=TOKEN → online report page (link mode) or PDF; &dl=1 / &pdf=1 → PDF; ?proposal=TOKEN → website proposal PDF
 require __DIR__.'/app/bootstrap.php';
-$staff=!empty($_SESSION['uid']);
+$staff=(bool)user();
 session_write_close();
 $t=preg_replace('/[^a-f0-9]/','',$_GET['t']??$_GET['proposal']??'');
 $r=$t?DB::row('SELECT * FROM reports WHERE token=?',[$t]):null;

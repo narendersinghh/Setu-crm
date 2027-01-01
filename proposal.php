@@ -1,7 +1,7 @@
 <?php
 // Public proposal of one business: proposal.php?t=LEAD_TOKEN&p=PROPOSAL&k=SIGNATURE (&pdf=1 → PDF, &dl=1 → download)
 require __DIR__.'/app/bootstrap.php';
-$staff=!empty($_SESSION['uid']);session_write_close();
+$staff=(bool)user();session_write_close();
 header('X-Robots-Tag: noindex');header('Referrer-Policy: no-referrer');
 $t=preg_replace('/[^a-f0-9]/','',(string)($_GET['t']??''));
 $l=$t?DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.token=?',[$t]):null;$p=$l?Proposal::get((int)($_GET['p']??0)):null;

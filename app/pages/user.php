@@ -18,7 +18,7 @@ if(is_post()){
     if(DB::val('SELECT id FROM users WHERE email=? AND id<>?',[$d['email'],(int)$u['id']]))throw new Exception('Another user already has this email.');
     if($u['role']==='super'&&($d['role']!=='super'||!$d['active'])&&!$supers())throw new Exception('Keep at least one active super admin.');
     $pw=$_POST['pw']??'';
-    if($pw!==''){if(strlen($pw)<8)throw new Exception('Password must be at least 8 characters.');$d['password']=password_hash($pw,PASSWORD_DEFAULT);}
+    if($pw!==''){if($w=pw_weak($pw,$d['email'],$d['name']))throw new Exception($w);$d['password']=password_hash($pw,PASSWORD_DEFAULT);}
     elseif(!$u['id'])throw new Exception('Set a password for the new user (8+ characters).');
     if($u['id']){DB::update('users',$d,'id=?',[$u['id']]);flash('Saved.');}
     else{$u['id']=DB::insert('users',$d);flash(e($d['name']).' added as '.e(roles()[$d['role']][0]).'. Share the sign-in link and password with them.');}

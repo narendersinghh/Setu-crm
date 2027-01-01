@@ -28,7 +28,7 @@ final class Mcp{
     $k=self::given();$r=null;
     if(preg_match('/^setu_[a-f0-9]{64}$/',$k))$r=DB::row('SELECT k.*,u.active,u.role FROM api_keys k LEFT JOIN users u ON u.id=k.user_id WHERE k.hash=?',[hash('sha256',$k)]);
     if(!$r){
-      if($k!==''&&!throttle('mcp:'.($_SERVER['REMOTE_ADDR']??''),20,15))self::out(429,self::err(null,-32000,'Too many wrong keys. Try again in 15 minutes.'),['Retry-After: 900']);
+      if($k!==''&&!throttle('mcp:'.ip_key(),20,15))self::out(429,self::err(null,-32000,'Too many wrong keys. Try again in 15 minutes.'),['Retry-After: 900']);
       self::out(401,self::err(null,-32001,$k===''?'A Setu key is required. Create one in Setu: Settings → Connect AI tools, and send it as "Authorization: Bearer setu_…".':'This Setu key is not valid. It may have been deleted – create a new one in Setu: Settings → Connect AI tools.'),['WWW-Authenticate: Bearer']);}
     if(!$r['active']||!in_array($r['role'],['super','admin'],true))self::out(401,self::err(null,-32001,'This key does not work any more: its owner is no longer an active admin in Setu.'),['WWW-Authenticate: Bearer']);
     if(!throttle('mcpk:'.$r['id'],120,1))self::out(429,self::err(null,-32000,'Too many requests. Wait a minute and try again.'),['Retry-After: 60']);

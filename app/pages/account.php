@@ -7,8 +7,10 @@ if(is_post()){
     $d=['name'=>trim($_POST['name']??''),'email'=>strtolower(trim($_POST['email']??'')),'phone'=>trim($_POST['phone']??'')];
     if($d['name']===''||!filter_var($d['email'],FILTER_VALIDATE_EMAIL))throw new Exception('Enter your name and a valid email.');
     if(DB::val('SELECT id FROM users WHERE email=? AND id<>?',[$d['email'],$u['id']]))throw new Exception('Another user already has this email.');
-    if(($_POST['new']??'')!==''){if(strlen($_POST['new'])<8)throw new Exception('New password must be at least 8 characters.');if($_POST['new']!==($_POST['new2']??''))throw new Exception('The two new passwords do not match.');$d['password']=password_hash($_POST['new'],PASSWORD_DEFAULT);}
-    DB::update('users',$d,'id=?',[$u['id']]);flash('Account updated.');}
+    if(($_POST['new']??'')!==''){if($w=pw_weak($_POST['new'],$d['email'],$d['name']))throw new Exception($w);if($_POST['new']!==($_POST['new2']??''))throw new Exception('The two new passwords do not match.');$d['password']=password_hash($_POST['new'],PASSWORD_DEFAULT);}
+    DB::update('users',$d,'id=?',[$u['id']]);
+    // A new password signs out every other device; this one stays signed in
+    if(isset($d['password'])){session_regenerate_id(true);$_SESSION['pf']=pw_mark($d['password']);}flash('Account updated.');}
   catch(Throwable $e){flash(e($e->getMessage()),'err');}
   redirect(url('account'));}
 $S=' AND l.assigned_to='.(int)$u['id'];

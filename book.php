@@ -8,7 +8,7 @@ if(!$lead&&(!$g||!hash_equals(setting('booking_key'),$g))){http_response_code(40
 $err='';$done=null;$days=21;
 if(($_SERVER['REQUEST_METHOD']??'')==='POST'){
   try{
-    if(!throttle('b:'.($_SERVER['REMOTE_ADDR']??''),12,60))throw new Exception('Too many booking attempts – please try again later.');
+    if(!throttle('b:'.ip_key(),12,60))throw new Exception('Too many booking attempts – please try again later.');
     $start=(int)($_POST['slot']??0);
     $ok=false;foreach(Booking::slots($days) as $day)if(in_array($start,$day,true))$ok=true;
     if(!$ok)throw new Exception('Please choose an available time.');

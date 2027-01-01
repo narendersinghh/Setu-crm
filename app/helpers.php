@@ -23,7 +23,24 @@ function csrf_check(){
   if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
 function is_post(){return ($_SERVER['REQUEST_METHOD']??'')==='POST';}
 function json_out($d,$code=200){http_response_code($code);header('Content-Type: application/json');echo json_encode($d,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
-function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?DB::row('SELECT id,name,email,role,phone FROM users WHERE id=? AND active=1',[$_SESSION['uid']]):null;return $u;}
+function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?session_user():null;return $u;}
+// The signed-in user, or null when the session is over: password changed since, 12 hours without use, or 7 days old
+function session_user(){
+  $u=DB::row('SELECT id,name,email,role,phone,password FROM users WHERE id=? AND active=1',[$_SESSION['uid']]);if(!$u)return null;
+  $pf=pw_mark($u['password']);unset($u['password']);$t=time();
+  if(!hash_equals($pf,(string)($_SESSION['pf']??$pf))||$t-(int)($_SESSION['at']??$t)>43200||$t-(int)($_SESSION['st']??$t)>604800){unset($_SESSION['uid'],$_SESSION['pf'],$_SESSION['at'],$_SESSION['st']);return null;}
+  $_SESSION['pf']=$pf;$_SESSION['st']??=$t;if($t-(int)($_SESSION['at']??0)>60)$_SESSION['at']=$t;
+  return $u;}
+function pw_mark($hash){return substr(hash_hmac('sha256',(string)$hash,(string)cfg('app_key','')),0,20);}
+// Why a new password is not good enough, '' when it is fine
+function pw_weak($pw,$email='',$name=''){
+  $l=mb_strtolower((string)$pw);if(strlen($l)<8)return 'The password must have at least 8 characters.';if(strlen($l)>200)return 'The password is too long.';
+  $core=preg_replace('/[^a-z]+/','',strtr($l,['@'=>'a','0'=>'o','1'=>'i','3'=>'e','$'=>'s','5'=>'s']));$own=array_filter([mb_strtolower((string)$email),strtok(mb_strtolower((string)$email),'@'),str_replace(' ','',mb_strtolower((string)$name))],fn($x)=>strlen((string)$x)>3);
+  $common=in_array($core,['password','passwordi','passwort','qwerty','qwertyuiop','admin','administrator','welcome','letmein','iloveyou','india','setu','setucrm','changeme','abc','abcd','abcdefgh','asdfghjkl','test','testtest','login','secret','hello','krishna','ganesh','user'],true)||preg_match('/^(.)\1+$/',$l)||(ctype_digit($l)&&strlen($l)<12)||preg_match('/^(passw[o0]rd|qwerty|admin|welcome|abcd?)[\d@!#.]*$/',$l);
+  foreach($own as $x)if($l===$x||preg_match('/^'.preg_quote($x,'/').'[\d@!#._-]{0,4}$/',$l))$common=true;
+  return $common?'This password is easy to guess. Use a longer one that does not contain your name, for example three unrelated words.':'';}
+// Visitor address for rate limits (IPv6: the whole /64 network belongs to one visitor)
+function ip_key(){$ip=(string)($_SERVER['REMOTE_ADDR']??'');$b=strpos($ip,':')!==false?@inet_pton($ip):false;if($b!==false&&strlen($b)===16&&strncmp($b,str_repeat("\0",10)."\xff\xff",12))$ip=inet_ntop(substr($b,0,8).str_repeat("\0",8)).'/64';return substr($ip,0,45);}
 // Roles: super (everything incl. modules), admin (manager – everything except modules & super users), sales (own + unassigned leads, appointments)
 function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, prospecting, automations, templates and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
 function role(){return user()['role']??'sales';}
@@ -109,7 +126,8 @@ function net_pin($url,$anyPort=false){
   return [$p['host'].':'.($p['port']??(strtolower($p['scheme'])==='https'?443:80)).':'.(strpos($ip,':')!==false?'['.$ip.']':$ip)];}
 // Only http(s) links are ever printed into href attributes
 // Simple per-key rate limit (public forms, booking, login): false when more than $max hits within $min minutes
-function throttle($key,$max,$min=15){$k=substr($key,0,45);$n=(int)DB::val('SELECT n FROM login_fails WHERE ip=? AND last>NOW()-INTERVAL '.(int)$min.' MINUTE',[$k]);if($n>=$max)return false;DB::q('INSERT INTO login_fails (ip,n,last) VALUES (?,1,NOW()) ON DUPLICATE KEY UPDATE n=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,1,n+1),last=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,NOW(),last)',[$k]);return true;}
+// (counted first, then compared: many requests at the same moment cannot slip through)
+function throttle($key,$max,$min=15){$k=substr($key,0,45);DB::q('INSERT INTO login_fails (ip,n,last) VALUES (?,1,NOW()) ON DUPLICATE KEY UPDATE n=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,1,n+1),last=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,NOW(),last)',[$k]);return (int)DB::val('SELECT n FROM login_fails WHERE ip=?',[$k])<=$max;}
 // Check many links at once (parallel). Returns url => true when the page opens. Missing pages (404/410),
 // dead domains, server errors and "page not found" pages count as broken; 401/403/429 (bot blocking) count as working.
 function links_ok($urls){

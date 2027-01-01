@@ -12,7 +12,7 @@ if(!$src){http_response_code(404);exit('Unknown or disabled source');}
 // (runs also after the JSON answers and redirects below)
 register_shutdown_function(['Cron','kick']);
 // WordPress, Zapier, Meta … send all leads from a few addresses, so they get a higher limit
-if(!throttle('h'.$src['id'].':'.($_SERVER['REMOTE_ADDR']??''),$src['type']==='website'?120:1000,10)){http_response_code(429);json_out(['ok'=>false,'error'=>'Too many submissions – please try again in a few minutes.'],429);}
+if(!throttle('h'.$src['id'].':'.ip_key(),$src['type']==='website'?120:1000,10)){http_response_code(429);json_out(['ok'=>false,'error'=>'Too many submissions – please try again in a few minutes.'],429);}
 try{$ids=Capture::handle($src);}
 catch(Throwable $e){
   // Never fail the visitor's form: answer 200, record the real reason on the source (shown in Settings → Lead capture)
