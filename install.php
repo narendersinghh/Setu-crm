@@ -9,7 +9,7 @@ $err='';$P=$_POST;
 if(($_SERVER['REQUEST_METHOD']??'')==='POST'){
   try{
     foreach(['host','name','user','aname','aemail','apass'] as $k)if(trim($P[$k]??'')==='')throw new Exception('Please fill all required fields.');
-    if(strlen($P['apass'])<8)throw new Exception('Admin password must be at least 8 characters.');
+    if($w=pw_weak($P['apass'],$P['aemail'],$P['aname']))throw new Exception($w);
     $cfg=['db'=>['host'=>trim($P['host']),'port'=>(int)($P['port']?:3306),'name'=>trim($P['name']),'user'=>trim($P['user']),'pass'=>$P['pass']??''],'app_key'=>bin2hex(random_bytes(32)),'url'=>rtrim(trim($P['url']??''),'/'),'debug'=>false];
     $GLOBALS['CFG']=$cfg;
     DB::pdo();

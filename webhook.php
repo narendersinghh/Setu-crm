@@ -4,9 +4,10 @@ require __DIR__.'/app/bootstrap.php';
 session_write_close();
 if(($_SERVER['REQUEST_METHOD']??'')==='GET'){
   $vt=setting('wa_verify_token');
-  if($vt&&hash_equals($vt,(string)($_GET['hub_verify_token']??''))){header('Content-Type: text/plain');echo preg_replace('/[^\w.-]/','',(string)($_GET['hub_challenge']??''));exit;}
+  $s=fn($k)=>is_string($_GET[$k]??'')?$_GET[$k]??'':'';
+  if($vt&&hash_equals($vt,$s('hub_verify_token'))){header('Content-Type: text/plain');echo preg_replace('/[^\w.-]/','',$s('hub_challenge'));exit;}
   http_response_code(403);exit('Invalid verify token');}
-$raw=file_get_contents('php://input');
+$raw=raw_body();
 if($sec=setting('wa_app_secret')){$sig=$_SERVER['HTTP_X_HUB_SIGNATURE_256']??'';if(!hash_equals('sha256='.hash_hmac('sha256',$raw,$sec),$sig)){http_response_code(401);exit;}}
 $d=json_decode($raw,true);
 foreach($d['entry']??[] as $en)foreach($en['changes']??[] as $ch){

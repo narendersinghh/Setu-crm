@@ -5,12 +5,13 @@ final class Capture{
   static function url($s){return base_url('hook.php?k='.$s['token']);}
   static function handle($src){
     $cfg=jd($src['config']);
-    $raw=file_get_contents('php://input');
+    $raw=raw_body();
     $json=json_decode($raw,true);
     $in=is_array($json)?$json:$_POST;
     if(($_SERVER['REQUEST_METHOD']??'')==='GET'){
       if($src['type']==='facebook'&&isset($_GET['hub_mode'])){
-        if(($_GET['hub_verify_token']??'')===($cfg['verify_token']??'')){echo $_GET['hub_challenge']??'';exit;}
+        $vt=(string)($cfg['verify_token']??'');
+        if($vt!==''&&is_string($_GET['hub_verify_token']??'')&&hash_equals($vt,(string)($_GET['hub_verify_token']??''))){header('Content-Type: text/plain');echo is_string($_GET['hub_challenge']??'')?preg_replace('/[^\w.-]/','',$_GET['hub_challenge']??''):'';exit;}
         http_response_code(403);exit('Invalid verify token');}
       if($q=array_diff_key($_GET,['k'=>1]))$in=$q;else{echo 'Setu lead capture endpoint is active.';exit;}}
     DB::update('sources',['last_payload'=>mb_substr($in?je(self::redact($in)):(string)$raw,0,20000),'last_at'=>date('Y-m-d H:i:s')],'id=?',[$src['id']]);
@@ -32,11 +33,11 @@ final class Capture{
     if($ids)DB::q('UPDATE sources SET received=received+? WHERE id=?',[count($ids),$src['id']]);
     return $ids;}
   private static function facebook($src,$cfg,$in,$raw){
-    if(!empty($cfg['app_secret'])){$sig=$_SERVER['HTTP_X_HUB_SIGNATURE_256']??'';if(!hash_equals('sha256='.hash_hmac('sha256',$raw,$cfg['app_secret']),$sig)){http_response_code(401);exit;}}
+    if(!empty($cfg['app_secret'])){$sig=$_SERVER['HTTP_X_HUB_SIGNATURE_256']??'';if(!hash_equals('sha256='.hash_hmac('sha256',$raw,Settings::dec($cfg['app_secret'])),$sig)){http_response_code(401);exit;}}
     $ids=[];$err=[];$tmp=false;
     foreach($in['entry']??[] as $en)foreach($en['changes']??[] as $ch){
       $v=$ch['value']??[];$lg=$v['leadgen_id']??null;if(!$lg)continue;
-      $tk=$cfg['page_token']??'';
+      $tk=Settings::dec($cfg['page_token']??'');
       if(!$tk){$err[]='Lead '.$lg.' arrived but no Page access token is saved';continue;}
       $r=http_json('https://graph.facebook.com/v21.0/'.rawurlencode($lg).'?'.http_build_query(['access_token'=>$tk,'fields'=>'field_data,created_time,ad_name,campaign_name,form_id,platform']),['timeout'=>20]);
       if($r['code']!==200){$err[]='Lead '.$lg.' could not be loaded (HTTP '.$r['code'].'): '.($r['data']['error']['message']??mb_substr((string)$r['body'],0,200));$tmp=$tmp||$r['code']===0||$r['code']===429||$r['code']>=500;continue;}
@@ -51,7 +52,7 @@ final class Capture{
     if(!$ids&&empty($in['entry'])&&$in){self::learn($src,$cfg,$in);[$d,$c,$rest]=CRM::normalize($in,(array)($cfg['map']??[]));if($rest)$d['message']=trim(($d['message']??'')."\n".implode("\n",array_map(fn($k,$v)=>ucfirst(str_replace('_',' ',$k)).": $v",array_keys($rest),$rest)));if($d)$ids[]=CRM::create($d,'facebook',$src['name'],$c);}
     return $ids;}
   private static function google($src,$cfg,$in){
-    if(!empty($cfg['google_key'])&&($in['google_key']??'')!==$cfg['google_key']){http_response_code(401);exit('Invalid key');}
+    if(!empty($cfg['google_key'])&&!hash_equals((string)$cfg['google_key'],is_string($in['google_key']??'')?$in['google_key']??'':'')){http_response_code(401);exit('Invalid key');}
     $m=['FULL_NAME'=>'contact_name','FIRST_NAME'=>'contact_name','EMAIL'=>'email','WORK_EMAIL'=>'email','PHONE_NUMBER'=>'phone','WORK_PHONE'=>'phone','COMPANY_NAME'=>'name','CITY'=>'city','STREET_ADDRESS'=>'address'];
     $d=[];$rest=[];
     foreach($in['user_column_data']??[] as $c){

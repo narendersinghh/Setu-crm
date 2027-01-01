@@ -62,7 +62,9 @@ Field mapping: common names (name, phone/mobile/whatsapp, email, company, city, 
 
 ## Security
 - Website audits and contact scans only fetch public internet addresses (private, loopback and cloud-metadata IPs are blocked on every redirect).
-- Login is throttled per IP address (10 failures → 15 minutes); public lead forms and the booking page are rate-limited.
+- The same check protects webhooks in automations and your own AI, voice or WhatsApp addresses. To use a server in your local network, add it to `config.php`: `'allow_private_hosts'=>['10.0.0.5']`.
+- Sessions end after 12 idle hours, after 7 days and when the password changes. Only a super admin can change where updates come from.
+- Login is throttled per IP address (10 failures → 15 minutes) and per account (50); public lead forms and the booking page are rate-limited.
 - CSRF tokens on every form (logout included), hardened session cookies, no open redirects, CSV exports protected against formula injection, API keys encrypted in the database.
 - On Nginx hosts (no .htaccess) block `/app`, `/storage` and `config.php` in the server config; log file names are randomised per install.
 

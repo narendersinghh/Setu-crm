@@ -2,25 +2,25 @@
 // Public booking page: book.php?t=LEAD_TOKEN (personal link) or book.php?g=BOOKING_KEY (general link)
 require __DIR__.'/app/bootstrap.php';
 session_write_close();
-$t=preg_replace('/[^a-f0-9]/','',$_GET['t']??'');$g=preg_replace('/[^a-f0-9]/','',$_GET['g']??'');
+$t=qs_hex('t');$g=qs_hex('g');
 $lead=$t?DB::row('SELECT * FROM leads WHERE token=?',[$t]):null;
 if(!$lead&&(!$g||!hash_equals(setting('booking_key'),$g))){http_response_code(404);exit('This booking link is not valid.');}
 $err='';$done=null;$days=21;
 if(($_SERVER['REQUEST_METHOD']??'')==='POST'){
   try{
-    if(!throttle('b:'.($_SERVER['REMOTE_ADDR']??''),12,60))throw new Exception('Too many booking attempts – please try again later.');
-    $start=(int)($_POST['slot']??0);
+    if(!throttle('b:'.ip_key(),12,60))throw new Exception('Too many booking attempts – please try again later.');
+    $start=(int)post_str('slot');
     $ok=false;foreach(Booking::slots($days) as $day)if(in_array($start,$day,true))$ok=true;
     if(!$ok)throw new Exception('Please choose an available time.');
     if(!$lead){
-      $name=trim($_POST['name']??'');$phone=trim($_POST['phone']??'');
+      $name=post_str('name',190);$phone=post_str('phone',40);
       if($name===''||$phone==='')throw new Exception('Please enter your name and phone number.');
-      $lid=CRM::create(['contact_name'=>$name,'name'=>trim($_POST['company']??'')?:$name,'phone'=>$phone,'email'=>trim($_POST['email']??''),'message'=>trim($_POST['notes']??'')],'booking','Booking page');}
+      $lid=CRM::create(['contact_name'=>$name,'name'=>post_str('company',250)?:$name,'phone'=>$phone,'email'=>post_str('email',190),'message'=>post_str('notes')],'booking','Booking page');}
     else $lid=$lead['id'];
-    $aid=Booking::book($lid,$start,'lead',trim($_POST['notes']??''));
+    $aid=Booking::book($lid,$start,'lead',post_str('notes'));
     $done=DB::row('SELECT * FROM appointments WHERE id=?',[$aid]);
     $mailed=(bool)DB::val("SELECT id FROM messages WHERE lead_id=? AND direction='out' AND status<>'queued' AND created_at>NOW()-INTERVAL 2 MINUTE LIMIT 1",[$lid]);}
-  catch(Throwable $e){$err=$e instanceof PDOException?'Something went wrong – please try again or call us.':$e->getMessage();if($e instanceof PDOException)logmsg('Booking: '.$e->getMessage());}}
+  catch(Throwable $e){$own=get_class($e)==='Exception';$err=$own?$e->getMessage():'Something went wrong – please try again or call us.';if(!$own)logmsg('Booking: '.$e->getMessage());}}
 $slots=$done?[]:Booking::slots($days);
 // Readable text on brand colours
 $lum=function($h){$h=ltrim($h,'#');if(strlen($h)===3)$h=preg_replace('/(.)/','$1$1',$h);[$r,$g2,$b]=array_map(fn($x)=>hexdec($x)/255,str_split(substr($h.'000000',0,6),2));$f=fn($c)=>$c<=.03928?$c/12.92:(($c+.055)/1.055)**2.4;return .2126*$f($r)+.7152*$f($g2)+.0722*$f($b);};

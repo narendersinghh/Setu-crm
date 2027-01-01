@@ -1,4 +1,12 @@
-<FilesMatch "\.(php|phtml|phar|php\d)$">
+# Only pictures live here: no scripts, no pages
+<FilesMatch "(?i)\.(php|phps|pht|phtml|phar|php\d|cgi|pl|py|sh|shtml?|html?|xhtml|js|xml)(\.|$)">
 Require all denied
 </FilesMatch>
 Options -Indexes
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options "nosniff"
+# An SVG opened on its own cannot run anything
+<FilesMatch "(?i)\.svg$">
+Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+</FilesMatch>
+</IfModule>

@@ -33,7 +33,7 @@ if(Mailer::imapOn()&&time()-(int)setting('imap_last','0')>120){
   try{$rep=Outreach::checkReplies();}catch(Throwable $e){logmsg('IMAP: '.$e->getMessage());}}
 try{Updater::check();}catch(Throwable $e){}
 foreach(glob(STORAGE.'/tmp/upd-*',GLOB_ONLYDIR) as $d)if(filemtime($d)<time()-86400)Updater::rrm($d);
-if(mt_rand(1,30)===1){DB::q("DELETE FROM jobs WHERE status='done' AND created_at<NOW()-INTERVAL 14 DAY");DB::q("DELETE FROM job_steps WHERE created_at<NOW()-INTERVAL 30 DAY");}
+if(mt_rand(1,30)===1){DB::q("DELETE FROM jobs WHERE status='done' AND created_at<NOW()-INTERVAL 14 DAY");DB::q("DELETE FROM job_steps WHERE created_at<NOW()-INTERVAL 30 DAY");DB::q("DELETE FROM login_fails WHERE last<NOW()-INTERVAL 1 DAY");}
 flock($fp,LOCK_UN);fclose($fp);
 // Web scheduler: start the next round unless a real server cron is active
 if($chain&&time()-(int)DB::val("SELECT v FROM settings WHERE k='cron_cli_last'")>180&&DB::val("SELECT v FROM settings WHERE k='scheduler'")!=='off'){Settings::set('cron_kick',time());Cron::async(rtrim(setting('cron_url',base_url('')),'/').'/cron.php?key='.urlencode(setting('cron_key')).'&chain=1');}

@@ -27,14 +27,20 @@ final class Cron{
     return 'off';}
   // Called from normal page loads/webhooks: restarts the web scheduler if it has stopped
   static function due(){return setting('scheduler','auto')!=='off'&&time()-(int)setting('cron_last','0')>=150&&time()-(int)setting('cron_kick','0')>=60;}
+  // The address in the request is written by the visitor: remember it only when an admin is signed in or it is the known app address (the scheduler key is sent there)
+  private static function remember(){
+    if(!isset($_SERVER['HTTP_HOST'])||PHP_SAPI==='cli'||!preg_match('/^[a-z0-9.\-\[\]:]+$/i',$_SERVER['HTTP_HOST']))return;
+    $p=parse_url(app_url());$own=strtolower(($p['host']??'').(isset($p['port'])?':'.$p['port']:''));
+    if(strtolower($_SERVER['HTTP_HOST'])!==$own&&!(user()&&can('settings')))return;
+    $u=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'?'https':'http').'://'.$_SERVER['HTTP_HOST'].rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/');
+    if(setting('cron_url')!==$u)Settings::set('cron_url',$u);}
   static function kick($force=false){
     try{
       if(!$force&&!self::due())return;
       Settings::set('cron_kick',time());
-      if(isset($_SERVER['HTTP_HOST'])&&PHP_SAPI!=='cli'){
-        $u=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'?'https':'http').'://'.$_SERVER['HTTP_HOST'].rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/');
-        if(setting('cron_url')!==$u)Settings::set('cron_url',$u);}
-      self::async(rtrim(setting('cron_url',base_url('')),'/').'/cron.php?key='.urlencode(setting('cron_key')).'&chain=1');}
+      self::remember();
+      if(!($u=rtrim(setting('cron_url',app_url()),'/')))return;
+      self::async($u.'/cron.php?key='.urlencode(setting('cron_key')).'&chain=1');}
     catch(Throwable $e){logmsg('Cron kick: '.$e->getMessage());}}
   static function workers(){return max(1,min(4,(int)setting('workers','3')));}
   static function lock($i){return STORAGE.'/tmp/cron'.($i?'-'.$i:'').'.lock';}
@@ -43,9 +49,9 @@ final class Cron{
     try{
       if(setting('scheduler','auto')==='off'||time()-(int)setting('cron_spawn','0')<8||!Queue::dueLong())return false;
       $free=false;for($i=0;$i<self::workers();$i++){$f=@fopen(self::lock($i),'c');if($f&&flock($f,LOCK_EX|LOCK_NB)){flock($f,LOCK_UN);$free=true;}if($f)fclose($f);if($free)break;}
-      if(!$free)return false;
+      if(!$free||!($u=rtrim(setting('cron_url',app_url()),'/')))return false;
       Settings::set('cron_spawn',time());
-      self::async(rtrim(setting('cron_url',base_url('')),'/').'/cron.php?key='.urlencode(setting('cron_key')).'&chain=1');
+      self::async($u.'/cron.php?key='.urlencode(setting('cron_key')).'&chain=1');
       return true;}
     catch(Throwable $e){return false;}}
   static function async($url){

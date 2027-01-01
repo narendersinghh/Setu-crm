@@ -6,11 +6,13 @@ function cfg($k,$d=null){return $GLOBALS['CFG'][$k]??$d;}
 function app_url(){static $u=null;if($u===null){try{$u=(string)setting('app_url');}catch(Throwable $e){$u='';}$u=rtrim($u?:(string)cfg('url',''),'/');}return $u;}
 function base_url($p=''){
   $u=app_url();
+  // No address saved: for visitors use the one an admin last opened, not the Host header they send
+  if($u===''&&empty($_SESSION['uid']))$u=rtrim((string)setting('cron_url'),'/');
   if($u===''&&isset($_SERVER['HTTP_HOST'])){$u=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'?'https':'http').'://'.$_SERVER['HTTP_HOST'].rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/');}
   return $u.'/'.ltrim($p,'/');}
 function url($r,$q=[]){return 'index.php?'.http_build_query(['r'=>$r]+$q);}
 function redirect($u){header('Location: '.$u);exit;}
-function back($fallback='index.php'){redirect($_SERVER['HTTP_REFERER']??$fallback);}
+function back($fallback='index.php'){$r=(string)($_SERVER['HTTP_REFERER']??'');$p=parse_url($r);redirect(!empty($p['host'])&&strcasecmp($p['host'].(isset($p['port'])?':'.$p['port']:''),(string)($_SERVER['HTTP_HOST']??''))===0?$r:$fallback);}
 function flash($msg=null,$type='ok'){
   if($msg===null){$f=$_SESSION['flash']??[];unset($_SESSION['flash']);return $f;}
   $_SESSION['flash'][]=[$type,$msg];}
@@ -19,9 +21,47 @@ function csrf_field(){return '<input type="hidden" name="_csrf" value="'.csrf().
 function csrf_check(){
   $t=$_POST['_csrf']??$_SERVER['HTTP_X_CSRF']??'';
   if(!hash_equals(csrf(),(string)$t)){http_response_code(419);exit('Session expired. Go back and refresh the page.');}}
+// Uploaded picture of a type Setu can show? (looks at the content, not the name)
+function is_picture($f){$i=@getimagesize($f);return $i&&in_array($i[2],[IMAGETYPE_PNG,IMAGETYPE_JPEG,IMAGETYPE_WEBP],true)&&$i[0]>0&&$i[0]<=8000&&$i[1]<=8000&&$i[0]*$i[1]<=40000000;}
+// SVG with drawing elements only: no scripts, no event handlers, no links to other files
+function is_safe_svg($f){
+  $s=(string)@file_get_contents($f,false,null,0,2000001);if($s===''||strlen($s)>2000000||preg_match('~<!(?:ENTITY|DOCTYPE[^>]*\[)~i',$s))return false;
+  $d=new DOMDocument();$o=libxml_use_internal_errors(true);$ok=$d->loadXML($s,LIBXML_NONET);libxml_clear_errors();libxml_use_internal_errors($o);
+  if(!$ok||!$d->documentElement||strtolower($d->documentElement->localName)!=='svg')return false;
+  foreach((new DOMXPath($d))->query('//*|//processing-instruction()') as $n){
+    if(!$n instanceof DOMElement){if(strtolower($n->nodeName)!=='xml')return false;continue;}
+    if(!in_array(strtolower($n->localName),['svg','g','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','textpath','defs','title','desc','metadata','lineargradient','radialgradient','stop','clippath','mask','pattern','symbol','use','style','image','marker','switch','filter','feblend','fecolormatrix','fecomponenttransfer','fecomposite','feflood','fefunca','fefuncb','fefuncg','fefuncr','fegaussianblur','femerge','femergenode','femorphology','feoffset','feturbulence','fedropshadow','namedview','page','grid','rdf','work','format','type','license','permits','requires','creator','agent','date','perspective','path-effect'],true))return false;
+    if(strtolower($n->localName)==='style'&&preg_match('~@import|expression\(|javascript:|url\(["\']?(?!["\']?#|data:image/)~i',preg_replace('/\s+/','',$n->textContent)))return false;
+    foreach($n->attributes as $a){$k=strtolower($a->localName);$v=preg_replace('/[\s\x00-\x1f]+/','',$a->value);
+      if(strncmp($k,'on',2)===0||preg_match('~javascript:|vbscript:|data:(?!image/(png|jpe?g|webp|gif);)~i',$v)||preg_match('~url\(["\']?(?!["\']?#|data:image/)~i',$v))return false;
+      if(($k==='href'||$k==='src')&&$v!==''&&$v[0]!=='#'&&!preg_match('~^data:image/(png|jpe?g|webp|gif);base64,~i',$v))return false;}}
+  return true;}
+// Body of a webhook call; more than 2 MB is never a real one
+function raw_body($max=2097152){if(stripos((string)($_SERVER['CONTENT_TYPE']??''),'multipart/form-data')===0)return '';if((int)($_SERVER['CONTENT_LENGTH']??0)>$max){http_response_code(413);exit('Too large');}$b=(string)file_get_contents('php://input',false,null,0,$max+1);if(strlen($b)>$max){http_response_code(413);exit('Too large');}return $b;}
+// Query value as text; a list (?x[]=1) counts as empty
+function qs_hex($k){$v=$_GET[$k]??'';return is_string($v)?preg_replace('/[^a-f0-9]/','',$v):'';}
+// Posted value as one text; a list counts as empty
+function post_str($k,$max=5000){$v=$_POST[$k]??'';return is_string($v)?mb_substr(trim($v),0,$max):'';}
 function is_post(){return ($_SERVER['REQUEST_METHOD']??'')==='POST';}
 function json_out($d,$code=200){http_response_code($code);header('Content-Type: application/json');echo json_encode($d,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
-function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?DB::row('SELECT id,name,email,role,phone FROM users WHERE id=? AND active=1',[$_SESSION['uid']]):null;return $u;}
+function user(){static $u=false;if($u===false||($u&&($u['id']??0)!=($_SESSION['uid']??0)))$u=($_SESSION['uid']??null)?session_user():null;return $u;}
+// The signed-in user, or null when the session is over: password changed since, 12 hours without use, or 7 days old
+function session_user(){
+  $u=DB::row('SELECT id,name,email,role,phone,password FROM users WHERE id=? AND active=1',[$_SESSION['uid']]);if(!$u)return null;
+  $pf=pw_mark($u['password']);unset($u['password']);$t=time();
+  if(!hash_equals($pf,(string)($_SESSION['pf']??$pf))||$t-(int)($_SESSION['at']??$t)>43200||$t-(int)($_SESSION['st']??$t)>604800){unset($_SESSION['uid'],$_SESSION['pf'],$_SESSION['at'],$_SESSION['st']);return null;}
+  $_SESSION['pf']=$pf;$_SESSION['st']??=$t;if($t-(int)($_SESSION['at']??0)>60)$_SESSION['at']=$t;
+  return $u;}
+function pw_mark($hash){return substr(hash_hmac('sha256',(string)$hash,(string)cfg('app_key','')),0,20);}
+// Why a new password is not good enough, '' when it is fine
+function pw_weak($pw,$email='',$name=''){
+  $l=mb_strtolower((string)$pw);if(strlen($l)<8)return 'The password must have at least 8 characters.';if(strlen($l)>200)return 'The password is too long.';
+  $core=preg_replace('/[^a-z]+/','',strtr($l,['@'=>'a','0'=>'o','1'=>'i','3'=>'e','$'=>'s','5'=>'s']));$own=array_filter([mb_strtolower((string)$email),strtok(mb_strtolower((string)$email),'@'),str_replace(' ','',mb_strtolower((string)$name))],fn($x)=>strlen((string)$x)>3);
+  $common=in_array($core,['password','passwordi','passwort','qwerty','qwertyuiop','admin','administrator','welcome','letmein','iloveyou','india','setu','setucrm','changeme','abc','abcd','abcdefgh','asdfghjkl','test','testtest','login','secret','hello','krishna','ganesh','user'],true)||preg_match('/^(.)\1+$/',$l)||(ctype_digit($l)&&strlen($l)<12)||preg_match('/^(passw[o0]rd|qwerty|admin|welcome|abcd?)[\d@!#.]*$/',$l);
+  foreach($own as $x)if($l===$x||preg_match('/^'.preg_quote($x,'/').'[\d@!#._-]{0,4}$/',$l))$common=true;
+  return $common?'This password is easy to guess. Use a longer one that does not contain your name, for example three unrelated words.':'';}
+// Visitor address for rate limits (IPv6: the whole /64 network belongs to one visitor)
+function ip_key(){$ip=(string)($_SERVER['REMOTE_ADDR']??'');$b=strpos($ip,':')!==false?@inet_pton($ip):false;if($b!==false&&strlen($b)===16&&strncmp($b,str_repeat("\0",10)."\xff\xff",12))$ip=inet_ntop(substr($b,0,8).str_repeat("\0",8)).'/64';return substr($ip,0,45);}
 // Roles: super (everything incl. modules), admin (manager – everything except modules & super users), sales (own + unassigned leads, appointments)
 function roles(){return ['super'=>['Super admin','purple','Full control: modules, all settings, every user and every lead.'],'admin'=>['Admin / Manager','blue','Runs the team: all leads, prospecting, automations, templates and settings. Cannot switch modules or manage super admins.'],'sales'=>['Sales person','green','Works their own leads and unassigned leads, books appointments, logs calls and notes.']];}
 function role(){return user()['role']??'sales';}
@@ -86,44 +126,65 @@ function phone_norm($p){
   $d=ltrim($d,'0');
   if(strlen($d)<=10)return $cc.$d;
   return $d;}
-// Public IP for a URL's host, or null for private / reserved / loopback / metadata addresses (SSRF guard)
-function public_ip($url){
-  $p=parse_url((string)$url);if(!in_array(strtolower($p['scheme']??''),['http','https'],true)||empty($p['host']))return null;
-  $h=trim($p['host'],'[]');$ips=filter_var($h,FILTER_VALIDATE_IP)?[$h]:(@gethostbynamel($h)?:[]);
-  foreach($ips as $ip)if(filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE))return $ip;
+// A normal internet address? false for private, loopback, link-local, metadata, shared, test and multicast ranges, also when wrapped in IPv6
+function ip_public($ip){
+  $b=@inet_pton((string)$ip);if($b===false||!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE))return false;
+  if(strlen($b)===16)return (ord($b[0])&0xE0)===0x20&&!in_array(substr($b,0,2),["\x20\x02","\x3f\xff"],true)&&!in_array(substr($b,0,4),["\x20\x01\x00\x00","\x20\x01\x0d\xb8"],true); // 2000::/3 without 6to4, Teredo and documentation
+  $n=ip2long($ip);foreach([['100.64.0.0',10],['192.0.0.0',24],['192.0.2.0',24],['192.88.99.0',24],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',3]] as [$r,$m])if($n>>(32-$m)===ip2long($r)>>(32-$m))return false;
+  return true;}
+// Public IP for a URL's host, or null when it must not be opened (SSRF guard). Websites use the normal web ports; $anyPort for addresses an admin typed in
+function public_ip($url,$anyPort=false){
+  $url=(string)$url;if(!preg_match('~^https?://(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::(\d{1,5}))?(?=[/?#]|$)~i',$url,$m)||preg_match('~[\s\\\\\x00-\x1f]~',$url))return null;
+  if(!$anyPort&&($m[2]??'')!==''&&!in_array((int)$m[2],[80,443,8080,8443],true))return null;
+  $h=trim($m[1],'[]');$ips=filter_var($h,FILTER_VALIDATE_IP)?[$h]:(@gethostbynamel($h)?:[]);
+  foreach($ips as $ip)if(ip_public($ip))return $ip;
   return null;}
+// CURLOPT_RESOLVE list that ties a request to the checked IP (no second DNS answer); null = not allowed.
+// An own server in the local network (e.g. a self-hosted AI) can be allowed in config.php: 'allow_private_hosts'=>['10.0.0.5','ai.local']
+function net_pin($url,$anyPort=false){
+  $p=parse_url((string)$url);$h=strtolower($p['host']??'');if($anyPort&&$h!==''&&in_array(trim($h,'[]'),(array)cfg('allow_private_hosts',[]),true)&&preg_match('~^https?://[^/?#@\\\\]+([/?#]|$)~i',(string)$url))return [];
+  $ip=public_ip($url,$anyPort);if(!$ip)return null;
+  return [$p['host'].':'.($p['port']??(strtolower($p['scheme'])==='https'?443:80)).':'.(strpos($ip,':')!==false?'['.$ip.']':$ip)];}
 // Only http(s) links are ever printed into href attributes
 // Simple per-key rate limit (public forms, booking, login): false when more than $max hits within $min minutes
-function throttle($key,$max,$min=15){$k=substr($key,0,45);$n=(int)DB::val('SELECT n FROM login_fails WHERE ip=? AND last>NOW()-INTERVAL '.(int)$min.' MINUTE',[$k]);if($n>=$max)return false;DB::q('INSERT INTO login_fails (ip,n,last) VALUES (?,1,NOW()) ON DUPLICATE KEY UPDATE n=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,1,n+1),last=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,NOW(),last)',[$k]);return true;}
+// (counted first, then compared: many requests at the same moment cannot slip through)
+function throttle($key,$max,$min=15){$k=substr($key,0,45);DB::q('INSERT INTO login_fails (ip,n,last) VALUES (?,1,NOW()) ON DUPLICATE KEY UPDATE n=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,1,n+1),last=IF(last<NOW()-INTERVAL '.(int)$min.' MINUTE,NOW(),last)',[$k]);return (int)DB::val('SELECT n FROM login_fails WHERE ip=?',[$k])<=$max;}
 // Check many links at once (parallel). Returns url => true when the page opens. Missing pages (404/410),
 // dead domains, server errors and "page not found" pages count as broken; 401/403/429 (bot blocking) count as working.
 function links_ok($urls){
-  $urls=array_values(array_unique(array_filter(array_map('trim',(array)$urls))));$out=[];$mh=curl_multi_init();$hs=[];$buf=[];
-  foreach($urls as $i=>$u){
-    if(!public_ip($u)){$out[$u]=false;continue;}
+  $urls=array_values(array_unique(array_filter(array_map('trim',(array)$urls))));$out=[];$todo=$urls;
+  // Redirects are followed here, one round each, so that every address is checked before it is opened
+  for($round=0;$todo&&$round<7;$round++){$mh=curl_multi_init();$hs=[];$buf=[];$next=[];
+  foreach($todo as $i=>$u){
+    if(($pin=net_pin($u))===null){$out[$urls[$i]]=false;continue;}
     $buf[$i]='';$ch=curl_init($u);
-    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>false,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>6,CURLOPT_PROTOCOLS=>CURLPROTO_HTTP|CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTP|CURLPROTO_HTTPS,CURLOPT_TIMEOUT=>12,CURLOPT_CONNECTTIMEOUT=>6,CURLOPT_ENCODING=>'',CURLOPT_USERAGENT=>'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',CURLOPT_HTTPHEADER=>['Accept: text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8','Accept-Language: en'],
+    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>false,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_RESOLVE=>$pin,CURLOPT_PROTOCOLS=>CURLPROTO_HTTP|CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTP|CURLPROTO_HTTPS,CURLOPT_TIMEOUT=>12,CURLOPT_CONNECTTIMEOUT=>6,CURLOPT_ENCODING=>'',CURLOPT_USERAGENT=>'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',CURLOPT_HTTPHEADER=>['Accept: text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8','Accept-Language: en'],
       CURLOPT_WRITEFUNCTION=>function($c,$d)use(&$buf,$i){$buf[$i].=$d;return strlen($buf[$i])>60000?0:strlen($d);}]);
     curl_multi_add_handle($mh,$ch);$hs[$i]=$ch;}
   do{$st=curl_multi_exec($mh,$run);if($run)curl_multi_select($mh,1);}while($run&&$st===CURLM_OK);
   foreach($hs as $i=>$ch){
-    $code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$b=$buf[$i];
+    $code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$b=$buf[$i];$to=(string)curl_getinfo($ch,CURLINFO_REDIRECT_URL);
+    if($to!==''&&$code>=300&&$code<400&&$round<6){$next[$i]=$to;curl_multi_remove_handle($mh,$ch);curl_close($ch);continue;}
     $soft=preg_match('~<title[^>]*>[^<]{0,120}(404|not found|page (?:does not|doesn.t) exist|page unavailable|no longer available)~i',$b);
     $out[$urls[$i]]=(($code>=200&&$code<400)&&!$soft)||in_array($code,[401,403,429],true);
     curl_multi_remove_handle($mh,$ch);curl_close($ch);}
-  curl_multi_close($mh);
+  curl_multi_close($mh);$todo=$next;}
   return $out;}
 function safe_url($u){$u=trim((string)$u);return preg_match('~^https?://~i',$u)?$u:'#';}
 function http($url,$o=[]){
-  // Fetching a third-party website (audits, contact scan): every hop must resolve to a public IP; DNS is pinned per hop
+  // Fetching a third-party website (audits, contact scan) or an address typed in by an admin ('any' = any port): every hop must resolve to a public IP; DNS is pinned per hop
   if(!empty($o['public'])){
-    unset($o['public']);$t=0;
+    $any=$o['public']==='any';unset($o['public']);$t=0;$o+=['max'=>20000000];
     for($i=0;$i<6;$i++){
-      $ip=public_ip($url);if(!$ip)return ['code'=>0,'body'=>'','error'=>'Blocked: not a public web address','url'=>$url,'time'=>$t,'ttfb'=>0,'size'=>0,'type'=>''];
-      $pu=parse_url($url);$port=$pu['port']??(strtolower($pu['scheme'])==='https'?443:80);
-      $r=http($url,$o+['follow'=>false,'resolve'=>[$pu['host'].':'.$port.':'.(strpos($ip,':')!==false?'['.$ip.']':$ip)]]);$t+=$r['time'];
+      $pin=net_pin($url,$any);if($pin===null)return ['code'=>0,'body'=>'','error'=>'Blocked: not a public web address','url'=>$url,'location'=>'','length'=>0,'aborted'=>false,'time'=>$t,'ttfb'=>0,'size'=>0,'type'=>''];
+      $r=http($url,$o+['follow'=>false,'resolve'=>$pin]);$t+=$r['time'];
       if($r['code']<300||$r['code']>=400||!$r['location'])break;
-      $url=Scraper::abs($r['location'],$url)?:$r['location'];}
+      $to=Scraper::abs($r['location'],$url)?:$r['location'];
+      // Like a browser: after 301–303 the data is not sent again; keys are never passed on to another host
+      $same=strcasecmp((string)parse_url($to,PHP_URL_HOST),(string)parse_url($url,PHP_URL_HOST))===0&&(stripos($to,'https:')===0||stripos($url,'https:')!==0);
+      if(isset($o['json'])||isset($o['body'])){if($r['code']<307)unset($o['json'],$o['body'],$o['method']);elseif(!$same)break;}
+      if(!$same)unset($o['headers']);
+      $url=$to;}
     $r['time']=$t;return $r;}
   $ch=curl_init($url);
   $h=$o['headers']??[];

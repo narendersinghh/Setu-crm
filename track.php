@@ -1,7 +1,7 @@
 <?php
 require __DIR__.'/app/bootstrap.php';
 session_write_close();
-$t=preg_replace('/[^a-f0-9]/','',$_GET['t']??'');
+$t=qs_hex('t');
 if($t&&($m=DB::row("SELECT id,lead_id,status FROM messages WHERE token=? AND channel='email'",[$t]))&&$m['status']==='sent'){
   DB::update('messages',['status'=>'opened'],'id=?',[$m['id']]);
   DB::q("UPDATE leads SET email_status='opened' WHERE id=? AND email_status='sent'",[$m['lead_id']]);

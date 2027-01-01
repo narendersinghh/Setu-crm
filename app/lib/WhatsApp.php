@@ -56,8 +56,8 @@ final class WhatsApp{
       $vars=['phone'=>$to,'message'=>$esc($i===0?$text:''),'file_url'=>$esc($f['url']),'file_name'=>$esc($f['name']),'file_base64'=>!empty($f['path'])&&strpos($tplb,'{{file_base64}}')!==false&&is_file($f['path'])?base64_encode(file_get_contents($f['path'])):'','token'=>setting('wa_api_token')];
       $body=tpl($tplb,$vars);
       $u=tpl($url,['phone'=>$to,'token'=>urlencode(setting('wa_api_token'))]);
-      $r=http($u,['method'=>setting('wa_api_method','POST'),'body'=>$body,'headers'=>$hdr,'timeout'=>40]);
-      if($r['code']<200||$r['code']>=300)throw new Exception('WhatsApp API HTTP '.$r['code'].': '.substr($r['body'],0,200));
+      $r=http($u,['method'=>setting('wa_api_method','POST'),'body'=>$body,'headers'=>$hdr,'timeout'=>40,'public'=>'any']);
+      if($r['code']<200||$r['code']>=300)throw new Exception('WhatsApp API HTTP '.$r['code'].': '.substr($r['body']?:$r['error'],0,200));
       $ids[]=substr($r['body'],0,60);}
     Usage::log('whatsapp_api','message',count($ids));
     return 'api:'.md5(implode('|',$ids));}}

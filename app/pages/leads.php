@@ -5,7 +5,7 @@ if(is_post()){
   $a=$_POST['a']??'';
   try{
   $ids=array_map('intval',$_POST['ids']??[]);
-  if(!$adm&&$ids)$ids=array_column(DB::all('SELECT l.id FROM leads l WHERE l.id IN ('.implode(',',$ids).')'.scope()),'id');
+  if(!$adm&&$ids)$ids=array_column(DB::all('SELECT l.id FROM leads l WHERE l.id IN ('.implode(',',$ids).') AND l.is_lead=1'.scope()),'id');
   if(strpos($a,'auto:')===0&&can('automations')){$au=DB::row('SELECT * FROM automations WHERE id=?',[(int)substr($a,5)]);$n=0;if($au&&!$au['active'])throw new Exception('This automation is switched off – switch it on first.');if($au)foreach($ids as $i)if(Automation::start($au,$i,true))$n++;flash($n.' lead(s) added to automation "'.e($au['name']??'').'".');}
   elseif(strpos($a,'own:')===0&&$adm){$u=(int)substr($a,4)?:null;foreach($ids as $i){DB::update('leads',['assigned_to'=>$u],'id=?',[$i]);event($i,'note','Owner changed to '.($u?DB::val('SELECT name FROM users WHERE id=?',[$u]):'nobody'));}flash(count($ids).' lead(s) reassigned.');}
   elseif(strpos($a,'status:')===0){foreach($ids as $i)CRM::setStatus($i,substr($a,7));flash(count($ids).' lead(s) updated.');}
