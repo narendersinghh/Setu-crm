@@ -2,7 +2,7 @@
 // One prepared data set for every report design: clean values, plain language, nothing missing. Texts are NOT escaped – a design escapes them with e().
 final class ReportData{
   // key => [name, description, class]. Each class has: const PAPER='portrait'|'landscape'; static web(array $v):string and static pdf(array $v):string (complete HTML documents)
-  static function designs(){return array_filter([
+  static function designs(){return PrivateDesign::reports()+array_filter([
     'classic'=>['Classic slides','Landscape presentation in your brand colours. Good for calls and screen sharing.',null],
     'magazine'=>['Magazine','Elegant editorial pages with large type and calm spacing. Good for premium clients.','DesignMagazine'],
     'dashboard'=>['Scorecard','Colourful infographic: scores, charts and quick facts at a glance.','DesignDashboard'],
@@ -45,7 +45,7 @@ final class ReportData{
     foreach(['market'=>['stats','value',4],'journey'=>['','',0],'opportunity'=>['','',0],'market_gap'=>['items','gap',4]] as $k=>[$list,$need,$max])foreach($d[$k]??[] as $x=>$v)$d[$k][$x]=$x===$list?self::rows($v,$need,$max):(is_scalar($v)?$v:'');
     $d['strengths']=self::texts($d['strengths']??[],3);return $d;}
   static function make($lead,$a,$d,$hasWeb,$comp,$pid=0,$made=null){
-    $d=self::clean($d);$n=fn($v)=>(float)preg_replace('/[^\d.]/','',is_scalar($v)?(string)$v:'');
+    $d=Sane::fix(self::clean($d),$lead,$comp);$n=fn($v)=>(float)preg_replace('/[^\d.]/','',is_scalar($v)?(string)$v:'');
     $map=!empty($a['map']);$ms=$map&&($lead['map_score']??null)!==null?(int)$lead['map_score']:null;$ws=$hasWeb&&($lead['web_score']??null)!==null?(int)$lead['web_score']:null;
     $op=(array)($d['opportunity']??[]);$ce=$n($op['current_enquiries_month']??0);$pe=$n($op['potential_enquiries_month']??0);[$cv,$cr]=Roi::values($d,Proposal::offer($lead));$cr/=100; // same customer value and rate as in the "does it pay back" part
     $F=self::rows($d['findings']??[],'title',9);$rk=fn($x)=>['high'=>0,'medium'=>1,'low'=>2][strtolower($x['impact']??'')]??3;usort($F,fn($x,$y)=>$rk($x)<=>$rk($y));

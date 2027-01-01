@@ -84,10 +84,10 @@ TXT;
   // {{proposal}}: the selected (or best matching) proposal in plain text – name, price, what it includes
   static function offerText($lead){
     $o=Proposal::offer($lead);$p=$o['proposal'];$m=fn($v)=>setting('currency_symbol','₹').nf($v);$v=lead_vars($lead);
-    $price=implode(' and ',array_filter([$o['one_time']>0?$m($o['one_time']).' one time':'',$o['yearly']>0?$m($o['yearly']).' a year':'']));
+    $price=implode(' and ',array_filter([$o['one_time']>0?$m($o['one_time']).' one time':'',$o['yearly']>0?price_yearly($o['yearly']):'']));
     $inc=$p?array_slice(array_merge(Proposal::lines($p['pages']),Proposal::lines($p['features'])),0,16):[];
     return implode("\n",array_filter(['- Offer: '.$o['name'],!empty($p['headline'])?'- In short: '.tpl($p['headline'],$v):'',$price?'- Price: '.$price:'- Price: not fixed yet – do not mention a price',$inc?'- Includes: '.tpl(implode('; ',$inc),$v):'',
-      $o['kind']==='website'&&$o['marketing']>0?'- Optional after the website: yearly marketing for '.$m($o['marketing']):'',$o['customer_value']>0?'- Value of one customer (use this for customer_value): '.$m($o['customer_value']):'',$o['close_rate']>0?'- Enquiries that become customers (use this for conversion_rate): '.round($o['close_rate'],1).'%':'']));}
+      $o['kind']==='website'&&$o['marketing']>0?'- Optional after the website: marketing for '.price_yearly($o['marketing']):'',$o['customer_value']>0?'- Value of one customer (use this for customer_value): '.$m($o['customer_value']):'',$o['close_rate']>0?'- Enquiries that become customers (use this for conversion_rate): '.round($o['close_rate'],1).'%':'']));}
   // Step 1 – market research brief with sources (live web search on Claude, model knowledge elsewhere).
   // Skipped completely when research is switched off in AI Connection. Shared by businesses of the same kind in the same city (cached).
   static function research($leadId,$progress=null){
@@ -113,7 +113,7 @@ TXT;
   // The report-writing request for a lead: [user prompt, prompt row]
   static function writeRequest($leadId,$opt=[],$brief=[]){
     [$lead,,$hasWeb,$p,,$vars]=self::input($leadId,$opt);
-    $user=tpl($p['content'],$vars).($brief?"\n\nRESEARCH BRIEF (gathered for this report – base market statistics, trends and benchmarks on it and copy its sources into \"sources\"):\n".je($brief):'');
+    $user=tpl($p['content'],$vars).($brief?"\n\nRESEARCH BRIEF (gathered for this report – base market statistics, trends and benchmarks on it and copy its sources into \"sources\"):\n".je($brief):'').Sane::prompt($lead,self::competitors($lead));
     if(!self::research_on())$user.="\n\nIMPORTANT: market research is switched OFF. Do not research or browse the web. Write the report from the audit data above and well-established general knowledge only. Include a statistic only if you are certain of it and its publisher; otherwise leave it out. \"sources\" may be an empty array.";
     return [$user,$p];}
   // Turn the AI answer into a saved report; null when the answer is not usable JSON
@@ -220,7 +220,7 @@ TXT;
   // Landscape A4 = 1123 × 794 px. Every page has a fixed content budget (texts are clipped) so nothing spills onto blank pages.
   // dompdf: heights do not include padding, and a line is about 1.3 × line-height × font size tall
   static function render($lead,$a,$d,$hasWeb,$comp,$pid=0,$made=null){
-    $made=$made?strtotime($made):time();$d=ReportData::clean($d);
+    $made=$made?strtotime($made):time();$d=Sane::fix(ReportData::clean($d),$lead,$comp);
     $S=fn($k,$x='')=>setting($k,$x);$n=fn($v)=>(float)preg_replace('/[^\d.]/','',(string)$v);
     $t=fn($s,$max=0)=>e(self::cut($s,$max));
     $B=self::pal();$P=$B['p'];$A=$B['a'];
@@ -328,7 +328,7 @@ TXT;
     if($roi){$low=$roi['covers']===false;$sr='<tr><td><b>'.($roi['customers_year']===1?'1 customer':nf($roi['customers_year']).' customers').' in the whole year</b></td><td>'.$money($roi['customers_year']*$roi['customer_value']).'</td><td style="font-weight:700;color:#047857">price covered</td><td>'.self::times($roi['customers_year']*$roi['customer_value']/$roi['cost']).'</td></tr>';
       foreach($roi['scenarios'] as $x)$sr.='<tr><td><b>'.nf($x['extra']).' more customer'.($x['extra']===1?'':'s').' a month</b></td><td>'.$money($x['revenue']).'</td><td style="font-weight:700;color:'.($x['net']<0?'#B91C1C':'#047857').'">'.($x['net']<0?'–':'+').$money(abs($x['net'])).'</td><td>'.self::times($x['times']).'</td></tr>';
       $bars=[['Our price',$roi['cost'],'#94A3B8',Roi::short($roi['cost'])]];foreach($roi['scenarios'] as $x)$bars[]=[$x['extra'].' a month',$x['revenue'],$x['net']<0?'#DC2626':'#047857',Roi::short($x['revenue'])];
-      $price=implode(' + ',array_filter([$roi['one_time']>0?$money($roi['one_time']).' one time':'',$roi['yearly']>0?$money($roi['yearly']).' a year':'']));
+      $price=implode(' + ',array_filter([$roi['one_time']>0?$money($roi['one_time']).' one time':'',$roi['yearly']>0?price_yearly($roi['yearly']):'']));
       $alt='';foreach(array_slice($roi['options'],1) as $x)$alt.='<div class="card" style="margin-top:11px;padding:11px 16px;font-size:10pt"><b style="color:#0F172A">'.$t($x['label'],60).':</b> '.$money($x['cost']).' in the first year – covered by '.nf($x['customers_year']).' new customer'.($x['customers_year']===1?'':'s').' in the year.</div>';
       $o.=$page($head('Price and return','Does it pay for itself?',$roi['name'].' · '.$price).'<div class="hl" style="font-size:16pt;margin-bottom:14px;padding:12px 18px">'.$t($roi['plain']).'</div><table class="w fx"><tr><td style="width:60%;padding-right:15px"><table class="w fx" style="margin-bottom:12px"><tr><td style="'.$gap(0,3).'">'.$tile('Cost in the first year',$money($roi['cost']),'about '.$money($roi['month_cost']).' a month','#0F172A','#fff',98).'</td><td style="'.$gap(1,3).'">'.$tile('One customer brings',$money($roi['customer_value']),'on average (estimate)','#0F172A','#fff',98).'</td><td style="'.$gap(2,3).'">'.$tile('Enquiries needed',nf($roi['enquiries_year']),'a year – about '.round($roi['close_rate']).' in 100 become customers','#4338CA','#fff',98).'</td></tr></table><div class="card"><table class="tbl"><thead><tr><th style="width:40%">If we bring you</th><th>Extra sales a year</th><th>After our price</th><th style="width:17%">Return</th></tr></thead><tbody>'.$sr.'</tbody></table></div></td><td><div class="card"><div class="lbl">Extra sales in a year</div><img src="'.Charts::columns($bars,374,$alt?215:255).'" style="width:374px"></div>'.$alt.($roi['expected_month']>0?'<div class="card soft" style="margin-top:11px;padding:11px 16px;font-size:10pt">Our careful estimate for you: about <b style="color:#0F172A">'.self::num($roi['expected_month']).' more customer'.($roi['expected_month']==1?'':'s').' a month</b>'.($low?'. This alone may not cover the full price, so we should agree on the right plan together.':'.').'</div>':'').'</td></tr></table><div class="sm" style="margin-top:12px">'.$t($roi['assumptions']).'</div>');}
     // Roadmap
@@ -406,7 +406,7 @@ TXT;
   // PDF from loose data (design preview): $design empty = the default design
   static function build($lead,$a,$d,$hasWeb,$comp,$pid=0,$design=null){return self::drawPdf([$lead,$a,$d,$hasWeb,$comp,$pid,null],ReportData::design((string)$design))[0];}
   static function modern($lead,$a,$d,$hasWeb,$comp,$pid=0,$made=null){
-    $made=$made?strtotime($made):time();$d=ReportData::clean($d);
+    $made=$made?strtotime($made):time();$d=Sane::fix(ReportData::clean($d),$lead,$comp);
     $S=fn($k,$x='')=>setting($k,$x);$n=fn($v)=>(float)preg_replace('/[^\d.]/','',(string)$v);
     $t=fn($s,$max=0)=>e(self::cut($s,$max));
     $B=self::pal();$P=$B['p'];$A=$B['a'];
@@ -484,7 +484,7 @@ TXT;
       $sr=$row(nf($roi['customers_year']).' customer'.($roi['customers_year']===1?'':'s').' in the whole year',$ys,null,$ys/$roi['cost']);$bars=[['Our price',$roi['cost'],'']];
       foreach($roi['scenarios'] as $x){$sr.=$row(nf($x['extra']).' more customer'.($x['extra']===1?'':'s').' a month',$x['revenue'],$x['net'],$x['times']);$bars[]=[$x['extra'].' a month',$x['revenue'],$x['net']<0?'neg':'ach'];}
       $bm=max(array_column($bars,1));$bh='';foreach($bars as [$l,$y,$c])$bh.='<div class="'.$c.'"><i style="height:'.max(2,round($y/$bm*100)).'%"></i><b>'.e(Roi::short($y)).'</b><span>'.$l.'</span></div>';
-      $price=implode(' + ',array_filter([$roi['one_time']>0?$money($roi['one_time']).' one time':'',$roi['yearly']>0?$money($roi['yearly']).' a year':'']));
+      $price=implode(' + ',array_filter([$roi['one_time']>0?$money($roi['one_time']).' one time':'',$roi['yearly']>0?price_yearly($roi['yearly']):'']));
       $alt='';foreach(array_slice($roi['options'],1) as $x)$alt.='<p class="alt"><b>'.$t($x['label'],60).':</b> '.$money($x['cost']).' in the first year – covered by '.nf($x['customers_year']).' new customer'.($x['customers_year']===1?'':'s').' in the year.</p>';
       if($roi['expected_month']>0)$alt.='<p class="alt so">Our careful estimate for you: about <b>'.self::num($roi['expected_month']).' more customer'.($roi['expected_month']==1?'':'s').' a month</b>'.($roi['covers']===false?'. This alone may not cover the full price, so we should agree on the right plan together.':'.').'</p>';
       $o.=$slide('Price and return','Does it pay for itself?',$roi['name'].' · '.$price,'<p class="hlb big">'.$t($roi['plain']).'</p><div class="g g32"><div><div class="g g3 tight"><div class="tile"><span>Cost in the first year</span><b>'.$money($roi['cost']).'</b><small>about '.$money($roi['month_cost']).' a month</small></div><div class="tile ok"><span>One customer brings</span><b>'.$money($roi['customer_value']).'</b><small>on average (estimate)</small></div><div class="tile"><span>Enquiries needed</span><b>'.nf($roi['enquiries_year']).'</b><small>in the year – about '.round($roi['close_rate']).' of 100 become customers</small></div></div><div class="card mt tw"><table class="tb sm-t"><thead><tr><th>If we bring you</th><th>Extra sales a year</th><th>After our price</th><th>Return</th></tr></thead><tbody>'.$sr.'</tbody></table></div></div><div><div class="card"><span class="lbl">Extra sales in a year</span><div class="cols roi">'.$bh.'</div></div>'.$alt.'</div></div><small class="note mt" style="display:block">'.$t($roi['assumptions']).'</small>','pay');}

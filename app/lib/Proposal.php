@@ -56,11 +56,11 @@ final class Proposal{
   // PDF to attach: your uploaded PDF, otherwise a personal one made from the proposal text. Returns an absolute path
   static function pdf($lead,$p){
     if($p['pdf']&&is_file(ROOT.'/'.$p['pdf']))return ROOT.'/'.$p['pdf'];
-    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),@filemtime(__DIR__.'/ProposalView.php')])),0,10).'.pdf';
+    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),@filemtime(__DIR__.'/ProposalView.php'),PrivateDesign::forProposal()['time']??0])),0,10).'.pdf';
     if(!is_file($f)){@mkdir(dirname($f),0755,true);foreach(glob(STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-*.pdf')?:[] as $o)@unlink($o);file_put_contents($f,Report::pdf(ProposalView::pdf($lead,$p),'portrait'));}
     return $f;}
   // Everything of your branding that is printed: a change makes new PDFs
-  static function brand(){$o=[];foreach(['company_name','company_tagline','company_phone','company_email','company_website','company_address','company_logo','company_logo_light','brand_primary','brand_accent','brand_text','font_heading','font_body','website_fee','yearly_fee','currency','currency_symbol','report_cta','app_url'] as $k)$o[$k]=setting($k);foreach(['company_logo','company_logo_light'] as $k)if($o[$k])$o[$k].='@'.@filemtime(ROOT.'/'.ltrim($o[$k],'/'));return $o;}
+  static function brand(){$o=[];foreach(['company_name','company_tagline','company_phone','company_email','company_website','company_address','company_logo','company_logo_light','brand_primary','brand_accent','brand_text','font_heading','font_body','website_fee','yearly_fee','price_period','currency','currency_symbol','report_cta','app_url'] as $k)$o[$k]=setting($k);foreach(['company_logo','company_logo_light'] as $k)if($o[$k])$o[$k].='@'.@filemtime(ROOT.'/'.ltrim($o[$k],'/'));return $o;}
   // How a list of businesses would be matched: [['name'=>..,'n'=>..,'kind'=>..],…]
   static function summary($ids){
     if(!$ids)return [];[$in,$v]=DB::in($ids);$o=[];

@@ -56,7 +56,7 @@ $reportPrompts=DB::all("SELECT id,name,type FROM prompts WHERE type IN ('report_
 $list=DB::all('SELECT * FROM prompts WHERE type=? ORDER BY is_active DESC,updated_at DESC',[$t]);
 $cur=isset($_GET['id'])?($_GET['id']==='new'?['id'=>0,'name'=>'','subject'=>'','content'=>'','is_active'=>0]:DB::row('SELECT * FROM prompts WHERE id=? AND type=?',[(int)$_GET['id'],$t])):($list[0]??null);
 $isAI=strpos($t,'report_')===0;$isMail=strpos($t,'email')===0;
-$vars=['business_name','contact_name','first_name','category','city','address','phone','email','website','rating','reviews','keyword','report_link','booking_link','agency_name','agency_phone','agency_email','agency_website','sender_name','currency','currency_symbol','yearly_fee','website_fee'];
+$vars=['business_name','contact_name','first_name','category','city','address','phone','email','website','rating','reviews','keyword','report_link','booking_link','agency_name','agency_phone','agency_email','agency_website','sender_name','currency','currency_symbol','yearly_fee','package_price','website_fee'];
 if($isAI)$vars=array_merge($vars,['web_score','map_score','web_categories','position','website_audit','map_audit','competitors','services']);
 $myArts=$cur&&$cur['id']&&$isAI?DB::all('SELECT * FROM assets WHERE prompt_id=? ORDER BY placement',[$cur['id']]):[];
 ?>
