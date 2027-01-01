@@ -1,0 +1,26 @@
+# Styles, scripts and pictures: kept by the browser for a year. Their address changes with every new version (?v=…), so nobody sees an old one
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{QUERY_STRING} (^|&)v=[0-9]+ [OR]
+RewriteCond %{REQUEST_URI} /uploads/p/[0-9a-f]{40}\.
+RewriteRule \.(css|js|png|jpe?g|webp|svg|woff2)$ - [E=KEEP:1]
+</IfModule>
+<IfModule mod_expires.c>
+ExpiresActive On
+ExpiresByType text/css "access plus 1 year"
+ExpiresByType application/javascript "access plus 1 year"
+ExpiresByType text/javascript "access plus 1 year"
+ExpiresByType image/png "access plus 1 month"
+ExpiresByType image/webp "access plus 1 month"
+ExpiresByType image/jpeg "access plus 1 month"
+ExpiresByType image/svg+xml "access plus 1 month"
+</IfModule>
+<IfModule mod_headers.c>
+Header set Cache-Control "public, max-age=31536000, immutable" env=KEEP
+</IfModule>
+<IfModule mod_brotli.c>
+AddOutputFilterByType BROTLI_COMPRESS text/css text/javascript application/javascript image/svg+xml
+</IfModule>
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/css text/javascript application/javascript image/svg+xml
+</IfModule>
