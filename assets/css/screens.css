@@ -103,4 +103,13 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px}.chk{min-height:40
 .tbl,.tbl b,.tbl td{overflow-wrap:break-word}.md-b.lg>.md-f,#pf~.md .md-b.lg>.md-f{bottom:-6vh}
 @media(max-width:700px){.pr-t th:nth-child(1),.pr-t th:nth-child(4),.pr-t th:nth-child(5),.pr-t tr:not(.pr-g) td:nth-child(1),.pr-t tr:not(.pr-g) td:nth-child(4),.pr-t tr:not(.pr-g) td:nth-child(5){display:none}.pr-t td,.pr-t th{padding-left:10px;padding-right:10px}}
 #pt-ai .btn{white-space:normal;text-align:left;height:auto}
-[data-theme=dark]{--glow:rgba(255,255,255,.035);--glow2:rgba(255,255,255,.02)}
+/* Middle widths: the action buttons of a table always stay in view */
+@media(min-width:701px){.tw .tbl .act:last-child{position:sticky;right:0;z-index:1}.tw .tbl tr:nth-child(odd) td.act:last-child{background:var(--card)}}
+@media(min-width:701px) and (max-width:1240px){.tw>.tbl th,.tw>.tbl td{padding-left:8px;padding-right:8px}.tw>.tbl th:first-child,.tw>.tbl td:first-child{padding-left:14px}.tbl.lt td{white-space:normal}.tw>.tbl{min-width:0}.tbl td .biz,.tbl td.biz{min-width:0}.tbl.lt:not(.ld) tr>:nth-child(3){max-width:150px}.tbl.lt .ctc>*{max-width:138px;overflow:hidden;text-overflow:ellipsis}.tbl.lt .prg{max-width:128px}.tbl.lt .act{padding-left:4px!important;padding-right:8px!important}.tbl.lt .act .ib{width:32px!important}.tbl.lt .act .btn{padding:0 9px}.tbl.ld .ctc span{max-width:140px}.tbl.ld tr>:nth-child(7){white-space:nowrap}.tbl.lt:not(.ld) td.biz{min-width:140px;max-width:150px}.tbl.ld tr>:nth-child(2){max-width:200px}.tbl.ld td:nth-child(5){white-space:nowrap}.tbl.lt td.act{white-space:nowrap;flex-wrap:nowrap}.tbl.rpt .sn,.tbl.rpt tr>:nth-child(6){display:none}.tbl.lt:not(.ld) td:nth-child(5){max-width:150px}.gst{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:701px) and (max-width:980px){.gst{grid-template-columns:1fr}}
+.auth-m{display:none}@media(max-width:860px){.auth-m{display:flex;align-items:center;gap:12px;margin-bottom:26px;font-weight:700;font-size:20px;color:var(--ink)}.auth-m img{width:42px;height:42px;border-radius:11px}}
+html[data-theme=dark]{--glow:rgba(255,255,255,.035);--glow2:rgba(255,255,255,.02)}
+p .lnk,small .lnk{display:inline!important;min-height:0!important}
+@media(min-width:701px) and (max-width:1240px){.indg{grid-template-columns:minmax(0,1fr)!important}}
+@media(min-width:701px) and (max-width:1240px){.tbl.ld td:first-child .sn,.tbl.ld td:first-child small{display:none}}
+select{text-overflow:ellipsis}.ind-e select{min-width:150px}
