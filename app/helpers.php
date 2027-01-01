@@ -38,6 +38,12 @@ function modules(){return ['crm'=>['CRM','Leads, pipeline board, lead capture fr
 function mod($m){return $m==='crm'||setting('mod_'.$m,'1')==='1';}
 // Columns of the business and lead lists: everything a row shows, without the big texts (Maps data, audit) that make a list slow
 function lead_cols($a='l'){return $a.'.'.implode(','.$a.'.',['id','campaign_id','position','name','contact_name','category','city','phone','phone_source','email','website','rating','reviews','web_score','map_score','stage','progress','progress_msg','last_error','email_status','wa_status','replied_at','replied_via','last_activity','created_at','is_lead','source','source_detail','service','deal_value','status','tags','follow_up_at','assigned_to','lead_at','industry_id','price','price_yearly','proposal_id','report_design']);}
+// One page of ids in list order, and the number of all matches: [ids, total, page count]. A text search has to read every row, so it is done once and not twice
+function lead_page($where,$a,$order,$per,$pg,$search=false){
+  $n=$search?null:(int)DB::val("SELECT COUNT(*) FROM leads l WHERE $where",$a);$of=($pg-1)*$per;
+  $ids=array_column(DB::all("SELECT l.id FROM leads l WHERE $where ORDER BY $order".($search?'':" LIMIT $per OFFSET $of"),$a),'id');
+  if($search){$n=count($ids);$ids=array_slice($ids,$of,$per);}
+  return [$ids?implode(',',array_map('intval',$ids)):'0',$n,max(1,(int)ceil($n/$per))];}
 // SQL filter so sales people only see their own + unassigned leads
 function scope($a='l'){return role()==='sales'?' AND ('.$a.'.assigned_to='.(int)user()['id'].' OR '.$a.'.assigned_to IS NULL)':'';}
 function lead_ok($l){return $l&&(role()!=='sales'||($l['is_lead']&&(!$l['assigned_to']||(int)$l['assigned_to']===(int)user()['id'])));}
