@@ -8,7 +8,7 @@
 3. **Follow up** – replies, calls, meetings and reminders stay in one CRM, with automations for the routine work.
 
 ## Highlights
-- Four report designs and a library of proposals, all in your logo, colours and fonts
+- Five report designs in six colour themes and a library of proposals, all in your logo, colours and fonts
 - Works with the AI provider you choose, using your own key
 - Light and neutral dark mode, comfortable on desktop and phone
 - Runs on ordinary **shared hosting** (cPanel, Hostinger or any PHP host): plain PHP 8 + MySQL, no framework, no Node, no Composer on the server. The PDF (dompdf) and email (PHPMailer) libraries are bundled in `app/vendor`.
@@ -23,7 +23,7 @@
 - **Industries** – created automatically from the Google category of every business found, or added by you before a search. Each has its own proposals; the AI can write them one by one, for all at once, or automatically for new industries.
 - **AI proposals** – your connected AI writes the proposal for an industry or a single business; Setu designs it with your logo, colours and fonts from Settings → Company.
 - **Send pitch** – for one business or a list: audit, proposal or both; which proposal; which report design; WhatsApp and / or email; own message, with a live preview. Without a WhatsApp API the messages wait in **WhatsApp to send**.
-- **Report designs** – Classic slides, Magazine, Scorecard, Simple & friendly. Set a default, choose per list, or change it later on the lead page. A design made only for your own installation can be installed as a ZIP on the Updates page; updates leave it alone.
+- **Report designs** – Bold & clear, Classic slides, Magazine, Scorecard, Simple & friendly. Pick the colours with one click (Blue & yellow, Green & lime, Plum & apricot, Teal & peach, Navy & sky or your own). Set a default, choose per list, or change it later on the lead page. A design made only for your own installation can be installed as a ZIP on the Updates page; updates leave it alone.
 - **Believable numbers** – estimates in a report are limited by the real Google reviews of the business and its rivals, its place on Maps and the kind of business. Without a basis, a number is left out.
 - **Prices in one place** – My offers → Prices: standard prices, a price per industry and a price for a single business, shown per month or per year. Order: business, proposal, industry, standard.
 - **Connect AI tools (MCP)** – Settings → Connections → MCP for AI tools: paste one address into Claude, Claude Code, Codex, ChatGPT or Cursor and press Allow. The AI tool can then search Maps, create audits and prepare pitches. Keys are available for tools without a sign-in page.

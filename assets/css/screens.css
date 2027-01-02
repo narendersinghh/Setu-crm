@@ -169,3 +169,5 @@ code{color:var(--ink);word-break:normal;overflow-wrap:break-word}.vars code{colo
 .alw-t{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:18px}.alw-t img{width:52px;height:52px;border-radius:14px}.alw-t .hi{width:52px;height:52px;border-radius:14px;margin:0}.alw-t .hi .ic{width:26px;height:26px}.alw-t i{width:34px;border-top:2px dashed var(--line)}
 .alw-b{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:20px}.alw-b .btn{justify-content:center;padding-top:11px;padding-bottom:11px}
 .mcpa .copy input{font-size:15px;font-weight:600}
+/* Colour themes of the audit reports */
+.thm{margin:8px 0 8px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}.thm svg{height:76px;margin-bottom:8px}.fld>.thm~small{display:block;font-weight:400}.thm-l{display:inline-block;margin-top:6px;font-size:13px}

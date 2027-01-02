@@ -16,6 +16,9 @@ FOCUS
 
 LANGUAGE
 - The reader is a small business owner, not a technical person. Short sentences, everyday words. A shop owner must understand every sentence the first time.
+- Write so that anyone who can read simple English understands it, also someone who has never used a computer. One idea per sentence, mostly under 14 words. Say "you" and "people near you".
+- Every finding in three plain steps: "found" = what is wrong today, "why" = what a customer does because of it ("they call the next shop"), "fix" = what to do. Titles say the problem itself ("Your website link does not open"), never a topic ("Website accessibility").
+- Use everyday words: "people" not "users" or "audience", "calls and messages" not "leads" or "engagement", "shows up higher on Google" not "ranking", "others nearby" not "competitors", "improve" not "optimise".
 - No jargon: do not write SEO, schema, meta tags, canonical, CTA, conversion, SERP, NAP, local pack, KPI, citations or similar. Say what it means instead ("people who search on Google", "a button to call you", "visitors who become customers"). If a term cannot be avoided, explain it in a few words.
 - Technical details never go beyond one plain sentence in a finding: say what the visitor experiences, not how it works.
 - Plain text only inside JSON strings: no HTML, no markdown, no emojis. Keep every text within the stated length – longer texts are cut. Always finish the sentence within the limit.
@@ -207,9 +210,9 @@ TXT;
   static function mix($a,$b,$f){$p=function($h){$h=ltrim($h,'#');if(strlen($h)===3)$h=preg_replace('/./','$0$0',$h);return array_map('hexdec',str_split($h,2));};$x=$p($a);$y=$p($b);return sprintf('#%02x%02x%02x',...array_map(fn($i)=>(int)round($x[$i]+($y[$i]-$x[$i])*$f),[0,1,2]));}
   // $c moved towards $to (black or white) until it reaches contrast $r on $bg
   static function legible($c,$bg,$r=4.6,$to=null){$to=$to?:(self::ink($bg)==='#FFFFFF'?'#FFFFFF':'#000000');for($i=0;$i<=20;$i++){$x=self::mix($c,$to,$i/20);if(self::ratio($x,$bg)>=$r)return $x;}return $to;}
-  // Brand palette: p/a = brand colours, op/om = text and quiet text on the primary colour, ap = accent on primary, at = accent as text on white, al = accent for lines and bars, pb/pi = label chip on primary, pt = primary as text on white, pl/all = light backgrounds from primary/accent
+  // Palette of the classic report: p/a = the two main colours of the theme, op/om = text and quiet text on the primary colour, ap = accent on primary, at = accent as text on white, al = accent for lines and bars, pb/pi = label chip on primary, pt = primary as text on white, pl/all = light backgrounds from primary/accent
   static function pal(){
-    $ok=fn($h,$d)=>preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i',(string)$h)?$h:$d;$P=$ok(setting('brand_primary'),'#0B0B0B');$A=$ok(setting('brand_accent'),'#B8860B');$op=self::ink($P);
+    $ok=fn($h,$d)=>preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i',(string)$h)?$h:$d;[$P,$A]=ReportTheme::pair();$P=$ok($P,'#0B0B0B');$A=$ok($A,'#B8860B');$op=self::ink($P);
     $om=self::mix($op,$P,.22);if(self::ratio($om,$P)<4.6)$om=$op;$pb=self::ratio($A,$P)>=1.7?$A:self::mix($P,$op,.9);
     return ['p'=>$P,'a'=>$A,'op'=>$op,'om'=>$om,'ap'=>self::legible(self::mix($A,$op,.25),$P,4.6,$op),'at'=>self::legible($A,'#FFFFFF',4.6),'al'=>self::legible($A,'#FFFFFF',1.7),'pb'=>$pb,'pi'=>self::ink($pb),'pt'=>self::legible($P,'#F1F5F9',4.6),'ln'=>self::mix($P,$op,.25),'pl'=>Illus::tint($P,self::lum($P)>.45?.72:.94),'all'=>Illus::tint($A,self::lum($A)>.55?.74:.86)];}
   // Bright area colours in a deeper tone: safe for white text on them and as small text on white or a light tint
@@ -395,7 +398,7 @@ TXT;
     if($cls)try{return [self::pdf(self::drawn($cls,$c,true),defined($cls.'::PAPER')?$cls::PAPER:'portrait'),$k];}catch(Throwable $e){self::designFail($k,$e);}
     return [self::pdf(self::render(...$c)),'classic'];}
   // Short code of everything outside the report text that is printed in it: a change makes a new PDF
-  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0])),0,12);}
+  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0,ReportTheme::key(),$k==='bold'?@filemtime(__DIR__.'/BoldPdf.php'):0])),0,12);}
   // PDF file for a stored report – created on demand when missing or when another design was chosen
   static function pdfFile($r,$design=null){
     $k=self::designOf($r,$design);$old=(string)$r['pdf'];$is='classic';foreach(ReportData::designs() as $x=>$_)if($x!=='classic'&&substr($old,-strlen('-'.$x.'.pdf'))==='-'.$x.'.pdf')$is=$x;

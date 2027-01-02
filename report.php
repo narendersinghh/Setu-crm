@@ -24,8 +24,9 @@ if($wantPdf&&($mode!=='link'||$staff)){
   header('Content-Type: application/pdf');
   header('Content-Disposition: '.(isset($_GET['dl'])?'attachment':'inline').'; filename="Audit-Report-'.preg_replace('/[^a-z0-9]+/i','-',$l['name']??'report').'.pdf"');
   header('Content-Length: '.filesize($f));readfile($f);Cron::kick();exit;}
-// Online report in the chosen design (staff can try another look with &design=…)
+// Online report in the chosen design (staff can try another look with &design=… and &theme=…)
+if($staff&&isset($_GET['theme']))ReportTheme::preview((string)$_GET['theme']);
 $k=ReportData::design($staff&&isset($_GET['design'])?(string)$_GET['design']:($r['design']?:(string)$l['report_design']));
 $html=Report::webHtml($r,$k);if(!$html)PublicPage::gone('This report cannot be opened right now','Please try again later, or contact us for a new link.');
-echo PublicPage::wrap($html,'Growth audit for '.$l['name'],[['Download PDF',$mode!=='link'?'report.php?t='.$t.'&dl=1':'',0],['WhatsApp us',PublicPage::wa('Hi, I read the growth audit for '.$l['name'].'.'),0],[setting('report_cta','Book a free strategy call'),Booking::link($l),1]],strpos($html,'class="slide')!==false);
+echo PublicPage::wrap($html,'Online check for '.$l['name'],[['Download PDF',$mode!=='link'?'report.php?t='.$t.'&dl=1':'',0],['WhatsApp us',PublicPage::wa('Hi, I read your online check for '.$l['name'].'.'),0],[setting('report_cta','Book a free strategy call'),Booking::link($l),1]],strpos($html,'class="slide')!==false,isset(PrivateDesign::all()[$k])?null:ReportTheme::pair());
 Cron::kick();

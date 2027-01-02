@@ -22,12 +22,14 @@ final class PrivateDesign{
     if(is_dir($dir)&&!@rename($dir,$old)){self::wipe($new);throw new Exception('The old design could not be replaced.');}
     if(!@rename($new,$dir)){if(is_dir($old))@rename($old,$dir);throw new Exception('The design could not be installed.');}
     self::wipe($old);if(function_exists('opcache_invalidate'))foreach(array_keys($F) as $n)if(substr($n,-4)==='.php')@opcache_invalidate($dir.'/'.$n,true);
+    if((string)setting('proposal_design')==='')Settings::set('proposal_design',$k);
     return $k;}
-  static function remove($k){if(!preg_match('/^[a-z0-9]{2,20}$/',(string)$k))return;self::wipe(STORAGE.'/designs/'.$k);if(setting('report_design')===$k)Settings::set('report_design','classic');}
+  static function remove($k){if(!preg_match('/^[a-z0-9]{2,20}$/',(string)$k))return;self::wipe(STORAGE.'/designs/'.$k);if(setting('report_design')===$k)Settings::set('report_design','bold');if(setting('proposal_design')===$k)Settings::set('proposal_design','');}
   private static function wipe($d){if(is_link($d)||!is_dir($d))return;foreach(array_diff(scandir($d)?:[],['.','..']) as $f)if(is_file($d.'/'.$f))@unlink($d.'/'.$f);@rmdir($d);}
   static function reports(){$o=[];foreach(self::all() as $k=>$d)if($d['report']&&class_exists($d['report']))$o[$k]=[$d['name'],$d['about'],$d['report']];return $o;}
-  // Proposals use the private design that is chosen as the default report design
-  static function forProposal(){$d=self::all()[setting('report_design','classic')]??null;return $d&&$d['proposal']&&class_exists($d['proposal'])?$d:null;}
+  // Proposals use the private design chosen under Settings → Colours & fonts. '' = not chosen yet, 'setu' = the standard look
+  static function forProposal(){return self::proposals()[(string)setting('proposal_design')]??null;}
+  static function proposals(){return array_filter(self::all(),fn($d)=>$d['proposal']&&class_exists($d['proposal']));}
   // HTML of a proposal, or null = use Setu's own
   static function proposal($lead,$p,$pdf){$d=self::forProposal();if(!$d)return null;
     try{$c=$d['proposal'];$h=$pdf?$c::pdf($lead,$p):$c::web($lead,$p);return strlen((string)$h)<500?null:$h;}catch(Throwable $e){logmsg('Private proposal design: '.$e->getMessage().' in '.basename($e->getFile()).':'.$e->getLine().' – standard design used instead');return null;}}}

@@ -3,7 +3,8 @@
 final class ReportData{
   // key => [name, description, class]. Each class has: const PAPER='portrait'|'landscape'; static web(array $v):string and static pdf(array $v):string (complete HTML documents)
   static function designs(){return PrivateDesign::reports()+array_filter([
-    'classic'=>['Classic slides','Landscape presentation in your brand colours. Good for calls and screen sharing.',null],
+    'bold'=>['Bold & clear','One strong idea per page: large type, simple icons and charts. Good for every business.','DesignBold'],
+    'classic'=>['Classic slides','Landscape presentation. Good for calls and screen sharing.',null],
     'magazine'=>['Magazine','Elegant editorial pages with large type and calm spacing. Good for premium clients.','DesignMagazine'],
     'dashboard'=>['Scorecard','Colourful infographic: scores, charts and quick facts at a glance.','DesignDashboard'],
     'simple'=>['Simple & friendly','Short, big and easy to read on a phone. Good for WhatsApp and busy shop owners.','DesignSimple'],
@@ -85,6 +86,6 @@ final class ReportData{
       'tech'=>$tech,'profile'=>self::profile($lead,$a,$comp), // profile: label,you,top,status
       'closing'=>trim((string)($d['closing']??'')),
       'agency'=>['name'=>setting('company_name'),'phone'=>setting('company_phone'),'email'=>setting('company_email'),'website'=>preg_replace('~^https?://|/$~','',(string)setting('company_website')),'linkedin'=>linkedin_url(),'about'=>setting('company_about'),'sender'=>setting('sender_name'),'services'=>self::texts(explode("\n",(string)setting('services')),6)],
-      'brand'=>['primary'=>setting('brand_primary','#0B0B0B'),'accent'=>setting('brand_accent','#B8860B')],'cur'=>setting('currency_symbol','₹'),
+      'brand'=>array_combine(['primary','accent'],ReportTheme::pair()),'cur'=>setting('currency_symbol','₹'),
       'book'=>!empty($lead['token'])?Booking::link($lead):'','cta'=>setting('report_cta','Book a free strategy call'),
       'more'=>'This is a short overview. Contact us for the detailed technical report.','pid'=>$pid];}}

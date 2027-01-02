@@ -8,20 +8,21 @@ final class PublicPage{
   static function fonts(){$o='';foreach(array_unique([setting('font_heading'),setting('font_body')]) as $n)if($n&&preg_match('/^[a-z0-9_-]+$/i',$n)&&is_file(STORAGE.'/fonts/'.$n.'.ttf'))$o.="@font-face{font-family:'$n';src:url('".e(base_url('font.php?f='.$n))."') format('truetype');font-display:swap}";return $o;}
   // Bar in the brand colours: [background, text, line, button, button text]. Each text is the black or white that reads better
   static function lum($h){$h=ltrim((string)$h,'#');if(!preg_match('/^[0-9a-f]{6}$/i',$h))$h='0B0B0B';$v=array_map(fn($x)=>($x=hexdec($x)/255)<=.03928?$x/12.92:(($x+.055)/1.055)**2.4,str_split($h,2));return .2126*$v[0]+.7152*$v[1]+.0722*$v[2];}
-  static function bar(){
-    $P=setting('brand_primary','#0B0B0B');$A=setting('brand_accent','#B8860B');$r=fn($a,$b)=>(max($a,$b)+.05)/(min($a,$b)+.05);$p=self::lum($P);$a=self::lum($A);
+  // $c = [main colour, accent] of a report theme instead of the brand colours
+  static function bar($c=null){
+    [$P,$A]=$c?:[setting('brand_primary','#0B0B0B'),setting('brand_accent','#B8860B')];$r=fn($a,$b)=>(max($a,$b)+.05)/(min($a,$b)+.05);$p=self::lum($P);$a=self::lum($A);
     $tx=fn($l)=>$r($l,1)>=$r($l,0)?'#FFFFFF':'#111111';$t=$tx($p);if($r($p,$a)<1.8){$A=$t;$a=self::lum($t);}
     return [$P,$t,$t==='#FFFFFF'?'rgba(255,255,255,.34)':'rgba(0,0,0,.3)',$A,$tx($a)];}
   // Friendly page when a link is wrong or too old, instead of bare text
   static function gone($title,$text,$code=404,$back=false){http_response_code($code);[$P,$t]=self::bar();$m=trim((string)setting('company_email'));$ph=trim((string)setting('company_phone'));
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'.e($title).'</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F4F5;font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#3F3F46}main{width:min(460px,calc(100% - 32px));box-sizing:border-box;background:#fff;border:1px solid #E4E4E7;border-radius:20px;padding:34px 30px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.06)}h1{margin:0 0 8px;font-size:23px;line-height:1.3;color:#18181B}p{margin:0}.c{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.c a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:11px;border:1px solid #D4D4D8;color:#18181B;font-weight:600;font-size:14.5px;text-decoration:none;overflow-wrap:anywhere}.c a.p{background:'.$P.';border-color:'.$P.';color:'.$t.'}small{display:block;margin-top:22px;color:#63636E}a:focus-visible{outline:2px solid #2456D6;outline-offset:2px}</style></head><body><main><h1>'.e($title).'</h1><p>'.e($text).'</p><div class="c">'.($back?'<a class="p" href="'.e($back).'">Open Setu</a>':($ph!==''?'<a class="p" href="tel:'.e(preg_replace('/[^\d+]/','',$ph)).'">Call '.e($ph).'</a>':'').($m!==''?'<a href="mailto:'.e($m).'">Write an email</a>':'')).'</div>'.(setting('company_name')!==''&&!$back?'<small>'.e(setting('company_name')).'</small>':'').'</main></body></html>';exit;}
   // $links = [[label,url,primary?],…]
-  static function wrap($html,$sub,$links,$slides=false){
-    $bar='<div class="wb"><div class="wb-l">'.Report::logoImg(self::bar()[0]).'<span><b>'.e(setting('company_name')).'</b><small>'.e($sub).'</small></span></div><div class="wb-r">';
+  static function wrap($html,$sub,$links,$slides=false,$colors=null){
+    $bar='<div class="wb"><div class="wb-l">'.Report::logoImg(self::bar($colors)[0]).'<span><b>'.e(setting('company_name')).'</b><small>'.e($sub).'</small></span></div><div class="wb-r">';
     foreach($links as [$lb,$u,$pri])if($u!=='')$bar.='<a class="wbb'.($pri?' pri':'').'" href="'.e($u).'"'.(strpos($u,'https://wa.me/')===0?' target="_blank" rel="noopener"':'').'>'.e($lb).'</a>';
     $bar.='</div></div>';
     $js=$slides?'<script>(function(){var r=document.querySelector(".rw");function f(){r.style.setProperty("--z",Math.min(1,(document.documentElement.clientWidth-24)/1123))}f();addEventListener("resize",f)})()</script>':'';
-    [$w1,$w2,$w3,$w4,$w5]=self::bar();$css='<style>:root{--wb:'.$w1.';--wt:'.$w2.';--wl:'.$w3.';--wa:'.$w4.';--wc:'.$w5.'}'.self::fonts().($slides?self::SLIDES:'@media screen{body{padding-top:64px!important}@media(max-width:700px){body{padding-top:104px!important}}}').self::BAR.'</style>';
+    [$w1,$w2,$w3,$w4,$w5]=self::bar($colors);$css='<style>:root{--wb:'.$w1.';--wt:'.$w2.';--wl:'.$w3.';--wa:'.$w4.';--wc:'.$w5.'}'.self::fonts().($slides?self::SLIDES:'@media screen{body{padding-top:64px!important}@media(max-width:700px){body{padding-top:104px!important}}}').self::BAR.'</style>';
     $vp=stripos($html,'name="viewport"')===false?'<meta name="viewport" content="width=device-width,initial-scale=1">':'';
     return fonts_async(self::files(str_replace(['</head>','<body>','</body>'],[$css.$vp.'</head>','<body>'.$bar.($slides?'<main class="rw">':''),($slides?'</main>':'').$js.'</body>'],$html)));}
   // Photos and logos become files of their own in the browser (assets/uploads/p, named after their content): the text is there
