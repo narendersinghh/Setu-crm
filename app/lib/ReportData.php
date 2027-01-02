@@ -29,7 +29,7 @@ final class ReportData{
     if(empty($a['map']))return [];$m=(array)($a['map']['meta']??[]);$t=array_slice((array)$comp,0,3);$o=[];
     $avg=fn($k,$d)=>($v=array_filter(array_map(fn($c)=>(float)($c[$k]??0),$t)))?round(array_sum($v)/count($v),$d):0;
     $add=function($l,$y,$c,$f=null)use(&$o){if($c)$o[]=['label'=>$l,'you'=>$f?$f($y):(string)$y,'top'=>$f?$f($c):(string)$c,'status'=>$y>=$c?'good':'low'];};
-    $add('Reviews',(int)$lead['reviews'],(int)(($m['competitor_avg_reviews']??0)?:$avg('reviews',0)),'number_format');
+    if(!Auditor::noReviews($lead))$add('Reviews',(int)$lead['reviews'],(int)(($m['competitor_avg_reviews']??0)?:$avg('reviews',0)),'number_format');
     if((float)$lead['rating'])$add('Rating',(float)$lead['rating'],(float)(($m['competitor_avg_rating']??0)?:$avg('rating',1)),fn($v)=>nf($v,1).' ★');
     if(isset($m['photos'],$m['competitor_avg_photos']))$add('Photos',(int)$m['photos'],(int)$m['competitor_avg_photos'],fn($v)=>!empty($m['photos_max'])&&$v>=$m['photos_max']?$m['photos_max'].'+':(string)$v);
     if($t&&array_key_exists('website',$t[0])&&($w=count(array_filter($t,fn($c)=>!empty($c['website']))))){$dn=!empty($a['website']['meta']['down']);$o[]=['label'=>'Website','you'=>empty($lead['website'])||$dn?'No':'Yes','top'=>$w.' of '.count($t),'status'=>empty($lead['website'])||$dn?'low':'good'];} // an address without a working page is no website
@@ -74,7 +74,7 @@ final class ReportData{
       'trends'=>self::rows($d['industry_trends']??[],'title',3), // title,detail
       'journey'=>['searches'=>$n($jr['monthly_searches']??0),'views'=>$n($jr['profile_views']??0),'actions'=>$n($jr['actions']??0),'customers'=>$n($jr['customers']??0),'note'=>trim((string)($jr['note']??''))],
       'competitors_insight'=>trim((string)($d['competitors_insight']??'')),
-      'compare'=>$map?array_merge([$you],array_map(fn($c)=>['name'=>(string)($c['name']??''),'rating'=>isset($c['rating'])?(float)$c['rating']:null,'reviews'=>(int)($c['reviews']??0),'position'=>(int)($c['position']??0)?:null,'website'=>!empty($c['website']),'you'=>false],array_slice((array)$comp,0,5))):[],
+      'compare'=>$map&&!Auditor::noReviews($lead)?array_merge([$you],array_map(fn($c)=>['name'=>(string)($c['name']??''),'rating'=>isset($c['rating'])?(float)$c['rating']:null,'reviews'=>(int)($c['reviews']??0),'position'=>(int)($c['position']??0)?:null,'website'=>!empty($c['website']),'you'=>false],array_slice((array)$comp,0,5))):[],
       'potential'=>['now'=>$ce,'possible'=>$pe,'missed'=>max(0,(int)round($pe-$ce)),'customer_value'=>$cv,'rate'=>$cr,'revenue_year'=>round(max(0,$pe-$ce)*12*$cr*$cv),'assumptions'=>trim((string)($op['assumptions']??''))],
       'outcomes'=>self::rows($d['outcomes']??[],'metric',4), // metric,today,target,timeframe
       'roi'=>Price::visible()?Roi::calc($lead,$d):null, // contains the price; null = prices are hidden or unknown, leave the section out

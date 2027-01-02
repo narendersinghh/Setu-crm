@@ -177,6 +177,8 @@ final class Auditor{
     $a=$L['audits']??[];
     return ['score'=>(int)round(($L['categories']['performance']['score']??0)*100),'lcp'=>round(($a['largest-contentful-paint']['numericValue']??0)/1000,1),'cls'=>round($a['cumulative-layout-shift']['numericValue']??0,2),'tbt'=>(int)($a['total-blocking-time']['numericValue']??0)];}
   // Google profile checks from data we already have. Anything Google did not tell us is left out, never reported as missing
+  // Google shows no ratings and reviews for general education schools. "No reviews" is then not a weakness and is never mentioned
+  static function noReviews($l){return !(float)($l['rating']??0)&&!(int)($l['reviews']??0)&&(bool)preg_match("~^(?:(?:private|public|primary|elementary|middle|secondary|senior|higher|high|boarding|girls'?|boys'?|co-?ed(?:ucational)?|combined|international|religious|catholic|government|general education|state|community|day)\s+)*school$~i",trim((string)($l['category']??'')));}
   static function map($lead,$competitors){
     $ch=[];$raw=jd($lead['raw']);$cid=(int)($lead['campaign_id']??0);
     $top=$cid?DB::all("SELECT website,rating,reviews,raw FROM leads WHERE campaign_id=? AND id<>? AND source='maps' AND position>0 ORDER BY position LIMIT 3",[$cid,$lead['id']]):[];if(!$top)$top=$competitors;
@@ -185,10 +187,11 @@ final class Auditor{
     $avg=fn($v,$d=0)=>($v=array_filter($v))?round(array_sum($v)/count($v),$d):0;
     $avgRev=(int)$avg(array_map(fn($c)=>(int)$c['reviews'],$top));$avgRat=$avg(array_map(fn($c)=>(float)$c['rating'],$top),1);
     $lift=$rating&&$rating<4.5&&$rev?(int)ceil(round($rev*(4.5-$rating)/.5,4)):0;
+    $nr=self::noReviews($lead);if($nr)$avgRev=0;
     if($rating)self::c($ch,'Google rating',$rating>=4.5?'pass':($rating>=4?'warn':'fail'),$rating.' ★ average rating. '.($rating>=4.5?'Excellent.':'Customers compare ratings before they call.'.($lift&&$lift<=300?' About '.$lift.' new 5-star review'.($lift>1?'s':'').' would lift it to 4.5.':'')),3,'Reputation');
-    elseif(!$rev)self::c($ch,'Google rating','fail','No rating yet. New customers have nothing to judge the business by.',3,'Reputation');
+    elseif(!$rev&&!$nr)self::c($ch,'Google rating','fail','No rating yet. New customers have nothing to judge the business by.',3,'Reputation');
     if($rating&&$avgRat)self::c($ch,'Rating compared with the top 3',$rating>=$avgRat?'pass':($avgRat-$rating<=.3?'warn':'fail'),$rating.' ★ against '.$avgRat.' ★ for '.$who.'. '.($rating>=$avgRat?'You are level or ahead.':'Customers see both ratings side by side.'),1,'Reputation');
-    self::c($ch,'Number of reviews',$rev>=100?'pass':($rev>=30?'warn':'fail'),$rev.' review'.($rev===1?'':'s').' on Google. '.($rev>=100?'A strong base.':'More recent reviews bring more trust and a better place on Maps.'),2,'Reputation');
+    if(!$nr)self::c($ch,'Number of reviews',$rev>=100?'pass':($rev>=30?'warn':'fail'),$rev.' review'.($rev===1?'':'s').' on Google. '.($rev>=100?'A strong base.':'More recent reviews bring more trust and a better place on Maps.'),2,'Reputation');
     if($avgRev)self::c($ch,'Reviews compared with the top 3',$rev>=$avgRev?'pass':($rev>=$avgRev*.5?'warn':'fail'),$rev.' reviews against an average of '.$avgRev.' for '.$who.'. '.($rev>=$avgRev?'You are ahead.':'That is a gap of '.($avgRev-$rev).' reviews.'),2,'Reputation');
     $pos=(int)$lead['position'];
     if($pos)self::c($ch,'Google Maps ranking position',$pos<=3?'pass':($pos<=10?'warn':'fail'),'Number '.$pos.' on Google Maps for "'.($lead['keyword']??'').'". '.($pos>3?'The first 3 results get most of the calls and visits.':'In the top 3 – great.'),3,'Visibility');

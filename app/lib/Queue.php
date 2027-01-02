@@ -145,7 +145,8 @@ final class Queue{
     $l=DB::row('SELECT * FROM leads WHERE id=?',[$lid]);
     if(!$l||!$l['website'])return;
     $c=Scraper::contacts($l['website']);
-    $u=['socials'=>je($c['socials']+($c['whatsapp']?['whatsapp'=>$c['whatsapp']]:[]))];
+    $sp=[];foreach($c['socials'] as $x)if($p=Social::page($x))$sp[$p[0]]=$p[1];
+    $u=['socials'=>je(array_filter(jd($l['socials']))+$sp+($c['whatsapp']?['whatsapp'=>$c['whatsapp']]:[]))]; // pages that are saved already stay
     $found=[];
     if(!$l['phone']&&$c['phones']){$u['phone']=mb_substr($c['phones'][0],0,40);$u['phone_source']='website';$found[]='phone '.$u['phone'];}
     if(!$l['email']&&$c['emails']){$u['email']=mb_substr($c['emails'][0],0,190);$found[]='email '.$u['email'];}

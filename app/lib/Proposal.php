@@ -112,14 +112,26 @@ final class Proposal{
       ."\"features\":[\"concrete thing included, max 60 chars\"] (8-10 items),\"timeline\":\"e.g. 3 weeks\",\"faq\":[{\"q\":\"question this owner would ask\",\"a\":\"honest answer, max 180 chars; no prices\"}] (4 items)}";
     $j=null;for($i=0;$i<2&&!$j;$i++)$j=Report::parse(AI::complete($sys,$u.($i?"\n\nYour last answer was not valid JSON. Reply with the JSON object only.":''),8000,null,['label'=>'Writing a proposal','op'=>'proposal','deadline'=>240]),'headline');
     if(!$j)throw new Exception('The AI answer could not be read as a proposal. Please try again or use a different model.');
-    $s=fn($v,$n)=>is_scalar($v)?mb_substr(trim(strip_tags(str_replace(['|',"\n"],['/',' '],(string)$v))),0,$n):'';$d=['status'=>'','error'=>'','active'=>1];
-    foreach(['name'=>180,'keywords'=>790,'headline'=>240,'intro'=>1200,'timeline'=>110] as $k=>$n)if(($x=$s(is_array($j[$k]??'')?implode(', ',array_filter($j[$k],'is_scalar')):($j[$k]??''),$n))!=='')$d[$k]=$x;
-    foreach(['pages'=>9,'features'=>12] as $k=>$n)$d[$k]=implode("\n",array_slice(array_values(array_filter(array_map(fn($x)=>$s(is_array($x)?implode(' – ',array_filter($x,'is_scalar')):$x,140),(array)($j[$k]??[])),'strlen')),0,$n));
-    foreach(['benefits'=>['title','text'],'faq'=>['q','a']] as $k=>[$x,$y])$d[$k]=implode("\n",array_slice(array_filter(array_map(fn($r)=>is_array($r)&&($t=$s($r[$x]??'',120))!==''?$t.' | '.$s($r[$y]??'',260):'',(array)($j[$k]??[])),'strlen'),0,5));
+    $d=self::fields($j);
     if($d['pages']===''||$d['features']==='')throw new Exception('The AI left out parts of the proposal. Please try again.');
     if($l){unset($d['keywords']);$d['name']=mb_substr($l['name'].($web?' website':' – website & marketing'),0,180);}
     if(!$l&&$p['industry_id']&&isset($d['keywords']))Industry::learn($p['industry_id'],$d['keywords']);
     if(DB::update('proposals',$d,"id=? AND status='writing'",[$id])&&$l){DB::update('leads',['proposal_id'=>$id],'id=?',[$l['id']]);event($l['id'],'note','AI wrote a proposal for this business','auto');}}
+  // Text fields of a proposal from the JSON an AI wrote
+  static function fields($j){
+    $s=fn($v,$n)=>is_scalar($v)?mb_substr(trim(strip_tags(str_replace(['|',"\n"],['/',' '],(string)$v))),0,$n):'';$d=['status'=>'','error'=>'','active'=>1];
+    foreach(['name'=>180,'keywords'=>790,'headline'=>240,'intro'=>1200,'timeline'=>110] as $k=>$n)if(($x=$s(is_array($j[$k]??'')?implode(', ',array_filter($j[$k],'is_scalar')):($j[$k]??''),$n))!=='')$d[$k]=$x;
+    foreach(['pages'=>9,'features'=>12] as $k=>$n)$d[$k]=implode("\n",array_slice(array_values(array_filter(array_map(fn($x)=>$s(is_array($x)?implode(' – ',array_filter($x,'is_scalar')):$x,140),(array)($j[$k]??[])),'strlen')),0,$n));
+    foreach(['benefits'=>['title','text'],'faq'=>['q','a']] as $k=>[$x,$y])$d[$k]=implode("\n",array_slice(array_filter(array_map(fn($r)=>is_array($r)&&($t=$s($r[$x]??'',120))!==''?$t.' | '.$s($r[$y]??'',260):'',(array)($j[$k]??[])),'strlen'),0,5));
+    return $d;}
+  // A proposal written for one business by an AI tool. An older one of the same business is replaced
+  static function saveOwn($l,$j,$kind=''){
+    $d=self::fields($j);unset($d['keywords']);$kind=isset(self::KINDS[$kind])?$kind:self::kind($l);
+    foreach(['headline','intro','pages','features'] as $k)if(($d[$k]??'')==='')throw new Exception('The proposal needs "'.$k.'".');
+    $d['name']=$d['name']??mb_substr($l['name'].($kind==='website'?' website':' – website & marketing'),0,180);$d+=['kind'=>$kind,'industry'=>mb_substr((string)$l['category'],0,110),'industry_id'=>$l['industry_id']??null,'lead_id'=>(int)$l['id']];
+    $o=DB::row('SELECT id FROM proposals WHERE lead_id=? AND sent=0 ORDER BY id DESC LIMIT 1',[(int)$l['id']]);
+    if($o){DB::update('proposals',$d,'id=?',[$o['id']]);$id=(int)$o['id'];}else $id=DB::insert('proposals',$d);
+    DB::update('leads',['proposal_id'=>$id],'id=?',[(int)$l['id']]);return $id;}
   static function aiFailed($id,$msg){DB::update('proposals',['status'=>'failed','error'=>mb_substr($msg,0,390)],"id=? AND status='writing'",[$id]);}
   static function seed(){
     foreach(ProposalSeeds::all() as $r){

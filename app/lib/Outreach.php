@@ -49,7 +49,7 @@ final class Outreach{
     if(strpos($a,'status:')===0){$st=substr($a,7);if(isset(crm_statuses()[$st]))foreach($ids as $i)CRM::setStatus($i,$st);return pl(count($ids),'business','businesses').' updated.';}
     if($a==='delete'){
       foreach(DB::all("SELECT id FROM appointments WHERE status='scheduled' AND start_at>NOW() AND lead_id IN ($in)",$v) as $ap)try{GCal::cancel($ap['id']);}catch(Throwable $e){logmsg('Calendar: '.$e->getMessage());}
-      foreach(DB::all("SELECT pdf FROM reports WHERE lead_id IN ($in)",$v) as $r)@unlink(ROOT.'/'.$r['pdf']);foreach(['reports','events','messages','job_steps','ai_batch'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM jobs WHERE type NOT IN ('search','auto','proposal') AND ref_id IN ($in)",$v);foreach(['appointments','calls','automation_runs','proposals'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM leads WHERE id IN ($in)",$v);return pl(count($ids),'business','businesses').' deleted.';}
+      foreach(DB::all("SELECT pdf FROM reports WHERE lead_id IN ($in)",$v) as $r)@unlink(ROOT.'/'.$r['pdf']);foreach(['reports','events','messages','job_steps','ai_batch'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM jobs WHERE type NOT IN ('search','auto','proposal') AND ref_id IN ($in)",$v);foreach(['appointments','calls','automation_runs','proposals','drafts'] as $t)DB::q("DELETE FROM $t WHERE lead_id IN ($in)",$v);DB::q("DELETE FROM leads WHERE id IN ($in)",$v);return pl(count($ids),'business','businesses').' deleted.';}
     return 'Unknown action';}
   static function csv($rows){
     header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="setu-'.date('Ymd-His').'.csv"');
@@ -105,7 +105,7 @@ final class Outreach{
     $c=self::compose($lead,$o);$m=Proposal::match($lead);$w=[];$pp=$c['proposal'];
     if(!$lead['phone'])$w[]='No phone number – WhatsApp is not possible.';if(!$lead['email'])$w[]='No email address – email is not possible.';
     if($lead['email']&&!Mailer::ready())$w[]='Email is not set up yet (Settings → Messaging → Email).';
-    if($lead['phone']&&WhatsApp::provider()==='manual')$w[]='WhatsApp is in manual mode: the message goes to “WhatsApp to send”, where you send it with one tap.';
+    if($lead['phone']&&WhatsApp::provider()==='manual')$w[]='WhatsApp is in manual mode: the message goes to “Ready to send”, where you send it with one tap.';
     if($lead['phone']&&WhatsApp::provider()==='cloud'&&setting('wa_template'))$w[]='WhatsApp sends your approved template “'.setting('wa_template').'” as first message; Meta does not allow free text there.';
     if($c['what']!=='proposal'&&!$c['report'])$w[]='No audit report yet – create it first.';
     if($c['what']==='proposal'&&!$pp)$w[]='No proposal chosen.';
@@ -129,8 +129,55 @@ final class Outreach{
       else self::schedule($l['id'],!empty($o['now'])||count($ids)===1,$pl);
       $n++;}
     Cron::spawn();$gap=(int)setting('send_gap','90');$man=WhatsApp::provider()==='manual'&&in_array('whatsapp',$ch,true);
-    return ($hand&&$n?$n.' WhatsApp message'.($n>1?'s are':' is').' ready. Open each chat and press send.':($n?$n.' message'.($n>1?'s are':' is').' on the way'.($n>1&&$gap&&!$man?', one every '.$gap.' seconds':'').'.'.($man?' WhatsApp messages wait for you in “WhatsApp to send”.':''):'Nothing was sent.'))
+    return ($hand&&$n?$n.' WhatsApp message'.($n>1?'s are':' is').' ready. Open each chat and press send.':($n?$n.' message'.($n>1?'s are':' is').' on the way'.($n>1&&$gap&&!$man?', one every '.$gap.' seconds':'').'.'.($man?' WhatsApp messages wait for you in “Ready to send”.':''):'Nothing was sent.'))
       .($no?' '.$no.' skipped: no phone or email for the chosen channel.':'').($old?' '.$old.' skipped: already contacted (tick “send again” to include them).':'').($empty?' '.$empty.' skipped: '.(($o['what']??'')==='proposal'?'no proposal chosen.':'no audit report yet.'):'');}
+  // ---------- Ready to send: written now, sent by a person later ----------
+  // Indian landlines have no WhatsApp; other countries cannot be checked by the number
+  static function waOk($phone){$n=phone_norm($phone);return strlen($n)>=8&&(strpos($n,'91')!==0||strlen($n)!==12||(bool)preg_match('/^91[6-9]\d{9}$/',$n));}
+  // Write the WhatsApp message and / or email of one business and keep both on the list. Sends nothing. $o as in compose() + channels, whatsapp_number, email_to
+  // Returns [channel => 'ready' or the reason why not]
+  static function prepare($lid,$o=[]){
+    $l=DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.id=?',[$lid]);if(!$l)throw new Exception('This business does not exist.');
+    $ch=array_intersect((array)($o['channels']??['whatsapp','email','social']),['whatsapp','email','social']);$c=self::compose($l,$o);$r=[];
+    if($c['what']==='proposal'?!$c['proposal']:!$c['report'])throw new Exception($l['name'].': '.($c['what']==='proposal'?'no proposal yet.':'no audit report yet.'));
+    if(in_array('whatsapp',$ch,true)){
+      $to=trim((string)($o['whatsapp_number']??''))?:$l['phone'];
+      if(in_array($l['wa_status'],['sent','delivered','read','manual'],true))$r['whatsapp']='already sent';
+      elseif(!$to)$r['whatsapp']='no phone number';elseif(!self::waOk($to))$r['whatsapp']='landline number, no WhatsApp';
+      else{$b=$c['whatsapp'];
+        DB::q("DELETE FROM messages WHERE lead_id=? AND channel='whatsapp' AND direction='out' AND status='queued'",[$lid]);DB::insert('messages',['lead_id'=>$lid,'channel'=>'whatsapp','status'=>'queued','addr'=>mb_substr($to,0,40),'body'=>$b]);DB::update('leads',['wa_status'=>'queued'],'id=?',[$lid]);$r['whatsapp']='ready';}}
+    if(in_array('email',$ch,true)){
+      $to=strtolower(trim((string)($o['email_to']??''))?:(string)$l['email']);
+      if(in_array($l['email_status'],['sent','opened'],true))$r['email']='already sent';
+      elseif(!filter_var($to,FILTER_VALIDATE_EMAIL))$r['email']='no email address';
+      else{DB::q("DELETE FROM drafts WHERE lead_id=? AND channel='email'",[$lid]);DB::insert('drafts',['lead_id'=>$lid,'channel'=>'email','addr'=>mb_substr($to,0,190),'subject'=>mb_substr(trim(preg_replace('/\s+/',' ',$c['subject'])),0,250),'body'=>$c['email'],'what'=>$c['what'],'proposal_id'=>$c['proposal']['id']??null]);$r['email']='ready';}}
+    if(in_array('social',$ch,true)){
+      if(!Social::of($l))$r['social']='no social media page known';
+      elseif(DB::val("SELECT id FROM messages WHERE lead_id=? AND channel='social' AND direction='out' LIMIT 1",[$lid]))$r['social']='already sent';
+      else{DB::q("DELETE FROM drafts WHERE lead_id=? AND channel='social'",[$lid]);DB::insert('drafts',['lead_id'=>$lid,'channel'=>'social','body'=>trim((string)($o['social_text']??''))!==''?tpl($o['social_text'],$c['vars']):$c['whatsapp'],'what'=>$c['what'],'proposal_id'=>$c['proposal']['id']??null]);$r['social']='ready';}}
+    if(in_array('ready',$r,true))event($lid,'note','Messages prepared, nothing sent yet: '.implode(', ',array_keys($r,'ready',true)),'auto');
+    return $r;}
+  // Send one waiting email now, with its PDFs. The list keeps it when sending fails
+  static function sendDraft($id){
+    $d=DB::row("SELECT * FROM drafts WHERE id=? AND channel='email'",[(int)$id]);if(!$d)throw new Exception('This email is not on the list any more.');
+    if(!Mailer::ready())throw new Exception('Email is not set up yet. Open Settings → Connections → Email.');
+    // Two clicks must never send two emails
+    if(!DB::q('UPDATE drafts SET busy_at=NOW() WHERE id=? AND (busy_at IS NULL OR busy_at<NOW()-INTERVAL 5 MINUTE)',[$d['id']])->rowCount())throw new Exception('This email is being sent right now.');
+    $lid=(int)$d['lead_id'];
+    try{
+      $l=DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.id=?',[$lid]);if(!$l)throw new Exception('This business does not exist any more.');
+      $pp=$d['proposal_id']?Proposal::get($d['proposal_id']):null;$att=[];foreach(self::files($l,$d['what'],$pp) as $f)$att[$f['name']]=$f['path'];
+      self::email($lid,$d['addr'],$d['subject'],$d['body'],$att);}
+    catch(Throwable $e){DB::update('drafts',['busy_at'=>null,'error'=>mb_substr($e->getMessage(),0,390)],'id=?',[$d['id']]);throw $e;}
+    DB::q('DELETE FROM drafts WHERE id=?',[$d['id']]);DB::update('leads',['email_status'=>'sent'],'id=?',[$lid]);
+    event($lid,'sent','Email sent to '.$d['addr'].($att?' with '.pl(count($att),'PDF'):''),'email');
+    if($pp)DB::q('UPDATE proposals SET sent=sent+1 WHERE id=?',[$pp['id']]);self::sentByHand($lid);return $d['addr'];}
+  // After a message was sent by a person
+  static function sentByHand($lid){
+    $l=DB::row('SELECT * FROM leads WHERE id=?',[$lid]);if(!$l)return;
+    if(!in_array($l['stage'],['opened','replied','won','lost'],true))stage($lid,'contacted');
+    if($l['is_lead']&&$l['status']==='new')CRM::setStatus($lid,'contacted');}
+  static function waiting(){return (int)DB::val("SELECT COUNT(*) FROM messages WHERE channel='whatsapp' AND direction='out' AND status='queued'")+(int)DB::val('SELECT COUNT(*) FROM drafts');}
   // WhatsApp without an API and no email: messages are only prepared
   static function byHand($ch){return $ch===['whatsapp']&&WhatsApp::provider()==='manual';}
   // Change the look of the latest report of these businesses (also for reports still to be written)
@@ -164,13 +211,13 @@ final class Outreach{
         $att=[];foreach($files as $f)$att[$f['name']]=$f['path'];
         self::email($lid,$l['email'],$sub,$text,$att);
         DB::update('leads',['email_status'=>'sent'],'id=?',[$lid]);
-        event($lid,'sent','Email sent to '.$l['email'].' ('.$tx.($att?', '.count($att).' PDF attached':', as link').')','email');$ok++;}
+        DB::q("DELETE FROM drafts WHERE lead_id=? AND channel='email'",[$lid]);event($lid,'sent','Email sent to '.$l['email'].' ('.$tx.($att?', '.count($att).' PDF attached':', as link').')','email');$ok++;}
       catch(Throwable $e){DB::update('leads',['email_status'=>'failed'],'id=?',[$lid]);event($lid,'error','Email failed: '.$e->getMessage(),'email');$err[]='Email: '.$e->getMessage();}}
     if(in_array('whatsapp',$ch,true)&&($pick||setting('send_whatsapp')==='1')&&$l['phone']&&($again||!in_array($l['wa_status'],['sent','delivered','read','manual'],true))){
       $text=$c['whatsapp'];
       try{
         $id=WhatsApp::send($l['phone'],$text,$files,$vars,true);
-        if($id==='manual'){DB::q("DELETE FROM messages WHERE lead_id=? AND channel='whatsapp' AND status='queued'",[$lid]);DB::insert('messages',['lead_id'=>$lid,'channel'=>'whatsapp','status'=>'queued','body'=>$text]);DB::update('leads',['wa_status'=>'queued'],'id=?',[$lid]);event($lid,'wa_manual','WhatsApp message with '.$tx.' is ready – open “WhatsApp to send”','whatsapp');}
+        if($id==='manual'){DB::q("DELETE FROM messages WHERE lead_id=? AND channel='whatsapp' AND status='queued'",[$lid]);DB::insert('messages',['lead_id'=>$lid,'channel'=>'whatsapp','status'=>'queued','body'=>$text]);DB::update('leads',['wa_status'=>'queued'],'id=?',[$lid]);event($lid,'wa_manual','WhatsApp message with '.$tx.' is ready – open “Ready to send”','whatsapp');}
         else{DB::insert('messages',['lead_id'=>$lid,'channel'=>'whatsapp','status'=>'sent','ext_id'=>mb_substr($id,0,190),'body'=>$text]);DB::update('leads',['wa_status'=>'sent'],'id=?',[$lid]);event($lid,'sent','WhatsApp sent to '.phone_norm($l['phone']).' ('.$tx.')','whatsapp');$ok++;}}
       catch(Throwable $e){DB::update('leads',['wa_status'=>'failed'],'id=?',[$lid]);event($lid,'error','WhatsApp failed: '.$e->getMessage(),'whatsapp');$err[]='WhatsApp: '.$e->getMessage();}}
     DB::update('leads',['progress'=>100,'progress_msg'=>$ok?'Sent':'Done'],'id=?',[$lid]);

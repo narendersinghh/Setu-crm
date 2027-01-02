@@ -1,0 +1,3 @@
+<?php
+// Emails and social media messages that are written and wait for a click under Ready to send. Nothing here is sent by itself.
+return ["CREATE TABLE IF NOT EXISTS drafts (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,lead_id INT UNSIGNED NOT NULL,channel VARCHAR(10) NOT NULL DEFAULT 'email',addr VARCHAR(190) NOT NULL DEFAULT '',subject VARCHAR(250) NOT NULL DEFAULT '',body TEXT NULL,what VARCHAR(10) NOT NULL DEFAULT 'both',proposal_id INT UNSIGNED NULL,error VARCHAR(400) NOT NULL DEFAULT '',busy_at DATETIME NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE KEY one (lead_id,channel)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"];

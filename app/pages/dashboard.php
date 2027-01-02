@@ -24,11 +24,11 @@ $rpl=DB::all("SELECT l.id,l.name,l.contact_name,l.replied_at,l.replied_via FROM 
 // The one thing to do next: [step, heading, text, button, link, icon]
 $first=$rpn===1?url('lead',['id'=>$rpl[0]['id'],'tab'=>'messages']):($pro?url('prospects',['stage'=>'replied_any']):url('leads'));$pl=fn($n,$a,$b)=>$n.' '.($n===1?$a:$b);$steps=[];
 if($pro){
-  $wa=(int)DB::val("SELECT COUNT(*) FROM messages WHERE channel='whatsapp' AND direction='out' AND status='queued'");$keys=array_slice($need,0,2);$kn=$open($keys);
+  $wa=Outreach::waiting();$keys=array_slice($need,0,2);$kn=$open($keys);
   $steps=[['Connect',!$kn],['Search Maps',$p['t']>0],['Create reports',$p['au']>0||$p['rr']>0],['Send',$p['ct']>0],['Follow up',$p['rp']>0]];
   if($kn&&can('settings'))$nx=[1,$kn[0][1],count($kn)>1?'Setu needs a Google Maps key to find businesses and an AI key to write reports. You do this only once.':'This is the last key you need. You do this only once.',$kn[0][1],'index.php?r='.$kn[0][2],$kn[0][3]];
   elseif($rpn)$nx=[5,$pl($rpn,'reply is','replies are').' waiting for you','Answer while they are interested, then book a meeting.',$rpn===1?'Open reply':'See replies',$first,'msg'];
-  elseif($wa)$nx=[4,$pl($wa,'WhatsApp message is','WhatsApp messages are').' ready','Open each chat and press send.','Send on WhatsApp',url('outbox'),'wa'];
+  elseif($wa)$nx=[4,$pl($wa,'message is','messages are').' ready','WhatsApp and email, written and waiting for your click.','Open the list',url('outbox'),'send'];
   elseif($p['wt'])$nx=[4,$pl($p['wt'],'report is','reports are').' ready to send','Check the message and send it by WhatsApp or email.','Send reports',url('prospects',['stage'=>'report_ready']),'send'];
   elseif($p['nw'])$nx=[3,$pl($p['nw'],'new business','new businesses').' to check','Create a report for those with a website. Send an offer to those without one.','Check businesses',url('prospects',['stage'=>'new']),'zap'];
   else $nx=[2,$p['t']?'Find more businesses':'Find your first businesses','Choose a type of business and an area. Setu collects the contact details.','Search Maps',url('scraper',['new'=>1]),'map'];}
@@ -50,7 +50,7 @@ if($rpn>4)$todo[]=['msg','green',($rpn-4).' more replies','Answer while they are
 foreach($appts as $a)if(strtotime($a['start_at'])<strtotime('tomorrow +1 day'))$todo[]=['cal','teal','Meeting with '.$nm($a),(date('Y-m-d',strtotime($a['start_at']))===date('Y-m-d')?'Today':'Tomorrow').', '.date('h:i A',strtotime($a['start_at'])).' · '.$a['title'],$a['meet_link']&&safe_url($a['meet_link'])!=='#'?'Join':'Open',$a['meet_link']&&safe_url($a['meet_link'])!=='#'?safe_url($a['meet_link']):($a['lead_id']?url('lead',['id'=>$a['lead_id']]):url('appointments')),''];
 foreach($fu as $f){$late=strtotime($f['follow_up_at'])<=time();$todo[]=['clock',$late?'rose':'amber','Follow up with '.$nm($f),($late?'Was due ':'Due ').date('d M, h:i A',strtotime($f['follow_up_at'])),'Open',url('lead',['id'=>$f['id']]),$f['phone']];}
 if((int)$c['due']>count($fu))$todo[]=['clock','rose',((int)$c['due']-count($fu)).' more follow-ups are due','Call or write to them','See all',url('leads',['fu'=>'due']),''];
-if($pro){if($wa)$todo[]=['wa','green',$pl($wa,'WhatsApp message','WhatsApp messages').' to send','Open each chat and press send','Send',url('outbox'),''];
+if($pro){if($wa)$todo[]=['send','green',$pl($wa,'message','messages').' ready to send','WhatsApp and email, one click each','Send',url('outbox'),''];
   if($p['wt'])$todo[]=['send','blue',$pl($p['wt'],'report','reports').' ready to send','Check the message first','Review & send',url('prospects',['stage'=>'report_ready']),''];
   if($p['nw'])$todo[]=['zap','violet',$pl($p['nw'],'new business','new businesses').' to check','Create a report or send an offer','Check',url('prospects',['stage'=>'new']),''];}
 if((int)$c['nw'])$todo[]=['users','indigo',$pl((int)$c['nw'],'new lead','new leads'),'Waiting for a first call or message','See leads',url('leads',['status'=>'new']),''];

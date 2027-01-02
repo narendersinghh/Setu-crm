@@ -82,7 +82,7 @@ TXT;
     if(!$p)throw new Exception('No report prompt found');
     $comp=self::competitors($lead);
     $cats=array_merge($a['website']['cats']??[],$a['map']['cats']??[]);
-    $vars=lead_vars($lead,['web_score'=>$lead['web_score']??'N/A','map_score'=>$lead['map_score']??'N/A','web_categories'=>$cats?implode(', ',array_map(fn($k,$v)=>"$k $v/100",array_keys($cats),$cats)):'n/a','position'=>$lead['position']?:'n/a','website_audit'=>$hasWeb?self::compact($a['website']??[]):'No website','map_audit'=>!empty($a['map'])?self::compact($a['map']):'Not measured – make no statements about their Google Business Profile, rating, reviews or Maps position','competitors'=>$comp?je($comp):'none found','services'=>str_replace("\n",'; ',setting('services')),'proposal'=>self::offerText($lead)]);
+    $vars=lead_vars($lead,['web_score'=>$lead['web_score']??'N/A','map_score'=>$lead['map_score']??'N/A','web_categories'=>$cats?implode(', ',array_map(fn($k,$v)=>"$k $v/100",array_keys($cats),$cats)):'n/a','position'=>$lead['position']?:'n/a','website_audit'=>$hasWeb?self::compact($a['website']??[]):'No website','map_audit'=>!empty($a['map'])?self::compact($a['map']).(Auditor::noReviews($lead)?' NOTE: Google shows no ratings and reviews for schools. Never mention missing reviews or a missing rating, and do not suggest to collect Google reviews.':''):'Not measured – make no statements about their Google Business Profile, rating, reviews or Maps position','competitors'=>$comp?je($comp):'none found','services'=>str_replace("\n",'; ',setting('services')),'proposal'=>self::offerText($lead)]);
     return [$lead,$a,$hasWeb,$p,$comp,$vars];}
   // {{proposal}}: the selected (or best matching) proposal in plain text – name, price, what it includes
   static function offerText($lead){

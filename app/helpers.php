@@ -276,9 +276,9 @@ function settings_start($key){
 function settings_end(){return '</div></div>';}
 // Pages that belong together and share one menu entry: tabs at the top of each of them
 function page_group($r){
-  $G=['prospects'=>[['prospects','All businesses','db'],['reports','Audit reports','file'],['outbox','WhatsApp to send','wa']],'prices'=>[['prices','Prices','tag'],['proposals','Proposals','layers'],['industries','Industries','grid'],['templates','Messages','msg']]];
+  $G=['prospects'=>[['prospects','All businesses','db'],['reports','Audit reports','file'],['outbox','Ready to send','send']],'prices'=>[['prices','Prices','tag'],['proposals','Proposals','layers'],['industries','Industries','grid'],['templates','Messages','msg']]];
   foreach($G as $g=>$it)if(in_array($r,array_column($it,0),true))return [$g,array_values(array_filter($it,fn($x)=>$x[0]!=='templates'||can('templates')))];
   return null;}
 function page_tabs($r){$g=page_group($r);if(!$g)return '';$o='<nav class="gt">';
-  foreach($g[1] as [$k,$lb,$ic]){$n=$k==='outbox'?(int)DB::val("SELECT COUNT(*) FROM messages WHERE channel='whatsapp' AND direction='out' AND status='queued'"):0;$o.='<a href="'.e(url($k)).'" class="'.($k===$r?'on':'').'">'.icon($ic).e($lb).($n?'<em>'.$n.'</em>':'').'</a>';}
+  foreach($g[1] as [$k,$lb,$ic]){$n=$k==='outbox'?Outreach::waiting():0;$o.='<a href="'.e(url($k)).'" class="'.($k===$r?'on':'').'">'.icon($ic).e($lb).($n?'<em>'.$n.'</em>':'').'</a>';}
   return $o.'</nav>';}
