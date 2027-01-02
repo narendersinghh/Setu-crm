@@ -58,9 +58,9 @@ final class Auditor{
     self::c($ch,'Language declared',$lang?'pass':'warn',$lang?'Page language is declared.':'No language attribute – search engines must guess the language.',1,'Technical');
     $fav=$q("//link[contains(@rel,'icon')]")->length>0;
     self::c($ch,'Favicon',$fav?'pass':'warn',$fav?'Favicon present.':'No favicon – looks unprofessional in browser tabs and Google mobile results.',1,'Technical');
-    $rb=http($root.'/robots.txt',['timeout'=>10,'max'=>200000,'public'=>true]);$hasRobots=$rb['code']===200&&stripos($rb['type'],'html')===false;
+    $rb=http($root.'/robots.txt',['timeout'=>6,'max'=>200000,'public'=>true]);$hasRobots=$rb['code']===200&&stripos($rb['type'],'html')===false;
     self::c($ch,'robots.txt',$hasRobots?'pass':'warn',$hasRobots?'robots.txt found.':'No robots.txt file.',1,'Technical');
-    $sm=http($root.'/sitemap.xml',['timeout'=>10,'max'=>200000,'public'=>true]);$hasSm=($sm['code']===200&&(stripos($sm['body'],'<urlset')!==false||stripos($sm['body'],'<sitemapindex')!==false))||($hasRobots&&stripos($rb['body'],'sitemap:')!==false);
+    $sm=http($root.'/sitemap.xml',['timeout'=>6,'max'=>200000,'public'=>true]);$hasSm=($sm['code']===200&&(stripos($sm['body'],'<urlset')!==false||stripos($sm['body'],'<sitemapindex')!==false))||($hasRobots&&stripos($rb['body'],'sitemap:')!==false);
     self::c($ch,'XML sitemap',$hasSm?'pass':'fail',$hasSm?'XML sitemap found.':'No XML sitemap – Google may miss pages.',2,'Technical');
     if(preg_match('~<meta[^>]+name=["\']robots["\'][^>]+noindex~i',$h))self::c($ch,'Search engine indexing','fail','Page has a "noindex" tag – it is hidden from Google!',5,'Technical');
     // ---------- Performance
@@ -76,11 +76,11 @@ final class Auditor{
     $srcs=array_values(array_unique(array_filter($srcs)));$m['images']=count($srcs);
     if($srcs){
       $big=0;$tot=0;$n=0;
-      foreach(array_slice($srcs,0,8) as $s){if(microtime(true)-$t0>45)break;$hd=self::size($s);if($hd>0){$n++;$tot+=$hd;if($hd>300*1024)$big++;}}
+      foreach(array_slice($srcs,0,8) as $s){if(microtime(true)-$t0>25)break;$hd=self::size($s);if($hd>0){$n++;$tot+=$hd;if($hd>300*1024)$big++;}}
       if($n){$m['img_avg_kb']=round($tot/$n/1024);self::c($ch,'Image optimisation',$big===0?'pass':($big<=2?'warn':'fail'),$big?$big.' of '.$n.' sampled images are over 300 KB (average '.$m['img_avg_kb'].' KB) – they slow the site down.':'Sampled images are well compressed (average '.$m['img_avg_kb'].' KB).',2,'Performance');}
       self::c($ch,'Modern image formats (WebP/AVIF)',$modern/max(1,count($srcs))>=.5?'pass':'warn',$modern.' of '.count($srcs).' images use modern formats. WebP is ~30% smaller than JPG/PNG.',1,'Performance');
       if(count($srcs)>5)self::c($ch,'Lazy-loading images',$lazy/count($srcs)>=.4?'pass':'warn',$lazy.' of '.count($srcs).' images load lazily – the rest all load at once.',1,'Performance');}
-    if(setting('pagespeed')==='1'){
+    if(setting('pagespeed')==='1'&&microtime(true)-$t0<25){
       $P(38,'Running Google PageSpeed test (mobile)');
       if($ps=self::pagespeed($final)){$m['pagespeed']=$ps;self::c($ch,'Google PageSpeed (mobile)',$ps['score']>=80?'pass':($ps['score']>=50?'warn':'fail'),'Google PageSpeed mobile score '.$ps['score'].'/100 · Largest content shows in '.$ps['lcp'].'s · Layout shift '.$ps['cls'].' · Blocking time '.$ps['tbt'].'ms.',3,'Performance');}}
     // ---------- On-page SEO
@@ -143,11 +143,11 @@ final class Auditor{
     $og=$meta('og:title')&&$meta('og:image');
     self::c($ch,'Social sharing preview (Open Graph)',$og?'pass':'warn',$og?'Open Graph tags present.':'Missing Open Graph tags – links shared on WhatsApp/Facebook show no preview image.',1,'Social');
     // ---------- Inner pages & broken links
-    if(setting('deep_crawl','1')==='1'&&$links){
+    if(setting('deep_crawl','1')==='1'&&$links&&microtime(true)-$t0<45){
       $P(78,'Crawling inner pages & checking for broken links');
       $pick=array_slice(array_keys(array_filter($links,fn($t,$u)=>$u!==$final&&$u!==rtrim($final,'/')&&!preg_match('~\.(pdf|jpe?g|png|zip)$|/cdn-cgi/|wp-login|/feed/?$|#~i',$u),ARRAY_FILTER_USE_BOTH)),0,10);
       $bad=[];$noDesc=0;$titles=[$title];$crawled=$tested=$late=0;$t1=microtime(true);
-      foreach($pick as $i=>$u){if($late>1||microtime(true)-$t1>25||$i&&microtime(true)-$t0>75)break; // a very slow site: what was seen so far is enough
+      foreach($pick as $i=>$u){if($late>1||microtime(true)-$t1>15||microtime(true)-$t0>50)break; // a very slow site: what was seen so far is enough
         $pr=http($u,['timeout'=>8,'max'=>150000,'public'=>true]);
         if(in_array($pr['code'],[401,403,406,429,520],true))continue;
         if($pr['code']===0){$late++;continue;} // no answer in time is not a broken link
@@ -177,7 +177,7 @@ final class Auditor{
   static function pagespeed($u){
     $q=['url'=>$u,'strategy'=>'mobile','category'=>'performance'];
     if($k=setting('google_api_key'))$q['key']=$k;
-    $r=http_json('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?'.http_build_query($q),['timeout'=>70]);Usage::log('pagespeed','mobile',1,0,0,null,$r['code']!==200);
+    $r=http_json('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?'.http_build_query($q),['timeout'=>50]);Usage::log('pagespeed','mobile',1,0,0,null,$r['code']!==200);
     $L=$r['data']['lighthouseResult']??null;if(!$L)return null;
     $a=$L['audits']??[];
     return ['score'=>(int)round(($L['categories']['performance']['score']??0)*100),'lcp'=>round(($a['largest-contentful-paint']['numericValue']??0)/1000,1),'cls'=>round($a['cumulative-layout-shift']['numericValue']??0,2),'tbt'=>(int)($a['total-blocking-time']['numericValue']??0)];}
