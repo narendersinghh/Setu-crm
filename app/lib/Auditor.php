@@ -11,11 +11,13 @@ final class Auditor{
     $out=[];
     foreach($order as $c){$x=array_filter($checks,fn($k)=>$k['cat']===$c);if($x)$out[$c]=self::score($x);}
     return $out;}
-  static function website($site,$progress=null,$lead=null){
+  // $short = second try after the host stopped the first one: one quick look, and only the fast checks when the site answers quickly
+  static function website($site,$progress=null,$lead=null,$short=false){
     $P=fn($pct,$m)=>$progress?$progress($pct,$m):null;
     $ch=[];$m=[];$t0=microtime(true);
     $P(5,'Opening the website');
-    $r=Scraper::open($site);
+    $r=$short?http(Scraper::norm($site),['timeout'=>12,'max'=>3000000,'public'=>true]):Scraper::open($site);
+    if($short){$t0-=50;if($r['code']===200&&$r['time']>4)$r=['code'=>0,'error'=>'Operation timed out']+$r;}
     // Bot protection (Cloudflare and others): the site works for visitors, we just cannot read it
     if(in_array($r['code'],[401,403,406,429,520],true)){
       self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');

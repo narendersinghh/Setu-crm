@@ -86,7 +86,7 @@ final class Queue{
     switch($j['type']){
       case 'search':self::search($id,$p);break;
       case 'enrich':self::enrich($id);break;
-      case 'audit':self::audit($id,$p);break;
+      case 'audit':self::audit($id,$p+['again'=>(int)$j['attempts']>0]);break;
       case 'report':self::report($id,$p);break;
       case 'contact':Outreach::contact($id,$p);break;
       case 'auto':Automation::step($id);break;
@@ -159,9 +159,9 @@ final class Queue{
     self::progress($lid,5,'Starting audit');
     // Not again when it was done in the last hour: a second look costs time on slow websites
     $seen=DB::val("SELECT id FROM events WHERE lead_id=? AND type='enriched' AND created_at>NOW()-INTERVAL 1 HOUR LIMIT 1",[$lid]);
-    if($l['website']&&!$l['email']&&!$seen){self::progress($lid,8,'Looking for email & phone on the website');self::enrich($lid);}
+    if($l['website']&&!$l['email']&&!$seen&&empty($p['again'])){self::progress($lid,8,'Looking for email & phone on the website');self::enrich($lid);}
     $a=jd($l['audit']);
-    if($l['website']){$a['website']=Auditor::website($l['website'],fn($pct,$m)=>self::progress($lid,10+$pct*0.4,$m),$l);}
+    if($l['website']){$a['website']=Auditor::website($l['website'],fn($pct,$m)=>self::progress($lid,10+$pct*0.4,$m),$l,!empty($p['again']));}
     if($l['source']==='maps')self::progress($lid,52,'Auditing Google Maps profile');
     $comp=$l['campaign_id']?DB::all('SELECT reviews,rating FROM leads WHERE campaign_id=? AND id<>? ORDER BY position LIMIT 3',[$l['campaign_id'],$lid]):[];
     // Only businesses found on Google Maps have profile data; for form, manual or imported leads nothing can be said about it
@@ -172,7 +172,7 @@ final class Queue{
     // Audit without a report (asked for by an AI tool that writes the report itself)
     if(!empty($p['only'])){DB::update('leads',['stage'=>$p['only'],'progress'=>0,'progress_msg'=>'Audit complete'],'id=?',[$lid]);return;}
     self::progress($lid,58,'Audit complete – queued for AI report');
-    self::push('report',$lid,$p);}
+    unset($p['again']);self::push('report',$lid,$p);}
   // Report in three short steps (each its own job, so slow AI calls never run into host time limits):
   // research (skipped when off or cached) → AI writes the report → PDF is rendered
   private static function report($lid,$p){
