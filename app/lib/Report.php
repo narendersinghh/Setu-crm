@@ -399,7 +399,7 @@ TXT;
     if($cls)try{return [self::pdf(self::drawn($cls,$c,true),defined($cls.'::PAPER')?$cls::PAPER:'portrait'),$k];}catch(Throwable $e){self::designFail($k,$e);}
     return [self::pdf(self::render(...$c)),'classic'];}
   // Short code of everything outside the report text that is printed in it: a change makes a new PDF
-  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0,ReportTheme::key(),Price::visible(),$k==='bold'?@filemtime(__DIR__.'/BoldPdf.php'):0])),0,12);}
+  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0,ReportTheme::key(),ReportTheme::pair(),Price::visible(),trim((string)@file_get_contents(ROOT.'/VERSION'))])),0,12);}
   // PDF file for a stored report – created on demand when missing or when another design was chosen
   static function pdfFile($r,$design=null){
     $k=self::designOf($r,$design);$old=(string)$r['pdf'];$is='classic';foreach(ReportData::designs() as $x=>$_)if($x!=='classic'&&substr($old,-strlen('-'.$x.'.pdf'))==='-'.$x.'.pdf')$is=$x;
