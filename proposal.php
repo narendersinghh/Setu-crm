@@ -12,5 +12,5 @@ if(!$staff&&!preg_match('~bot|crawl|spider|facebookexternalhit|WhatsApp|preview|
   if(!$l['proposal_viewed_at']){DB::update('leads',['proposal_viewed_at'=>date('Y-m-d H:i:s')],'id=?',[$l['id']]);event($l['id'],'viewed','Proposal opened by the business: '.$p['name'],'web');if($l['stage']==='contacted')stage($l['id'],'opened');}}
 if(isset($_GET['pdf'])||isset($_GET['dl'])){
   $f=Proposal::pdf($l,$p);header('Content-Type: application/pdf');header('Content-Disposition: '.(isset($_GET['dl'])?'attachment':'inline').'; filename="'.Proposal::fileName($p).'"');header('Content-Length: '.filesize($f));readfile($f);Cron::kick();exit;}
-echo PublicPage::wrap(ProposalView::web($l,$p),'Proposal for '.$l['name'],[['Download PDF',Proposal::link($l,$p).'&dl=1',0],['WhatsApp us',PublicPage::wa('Hi, I read your proposal for '.$l['name'].'.'),0],[setting('report_cta','Book a free strategy call'),Booking::link($l),1]]);
+echo PublicPage::wrap(ProposalView::web($l,$p),'Proposal for '.$l['name'],[['Download PDF',Proposal::link($l,$p).'&dl=1',0],['WhatsApp us',PublicPage::wa('Hi, I read your proposal for '.$l['name'].'.'),0],[setting('report_cta','Book a free strategy call'),Booking::link($l),1]],false,ProposalView::bar());
 Cron::kick();

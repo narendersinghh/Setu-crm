@@ -26,10 +26,12 @@ final class ProposalView{
     // "Title | text" lines
     $pair=fn($k,$m)=>array_slice(array_values(array_filter(array_map(fn($s)=>array_map('trim',explode('|',$s,2))+[1=>''],Proposal::lines($f($k))),fn($x)=>$x[0]!=='')),0,$m);
     $sm=[];foreach(Proposal::lines($f('samples')) as $s){[$l,$u]=strpos($s,'|')!==false?array_map('trim',explode('|',$s,2)):['',$s];if(safe_url($u)!=='#')$sm[]=[$l!==''?$l:preg_replace('~^https?://(www\.)?|/.*$~','',$u),$u,preg_replace('~^https?://(www\.)?|/$~','',$u)];}
-    return ['name'=>$n,'city'=>(string)($lead['city']??''),'cat'=>(string)($lead['category']??''),'web'=>$web,'site'=>$web||($p['fit']??'')==='low_web','pname'=>$f('name'),'head'=>$f('headline')?:$f('name'),'intro'=>$f('intro'),'why'=>array_slice($why,0,3),'ben'=>$pair('benefits',4),'faq'=>$pair('faq',6),'pages'=>$pg,'feat'=>Proposal::lines($f('features')),'time'=>$f('timeline'),'samples'=>array_slice($sm,0,8),'pay'=>$pay,
+    // Offers with ads: the money for the ads goes to Google or Facebook and is never part of our price
+    $ads=!$web&&preg_match('/\bads?\b/i',$f('pages')."\n".$f('features'))?'. The money for the ads is extra':'';
+    return ['name'=>$n,'city'=>(string)($lead['city']??''),'ads'=>$ads!=='','cat'=>(string)($lead['category']??''),'web'=>$web,'site'=>$web||($p['fit']??'')==='low_web','pname'=>$f('name'),'head'=>$f('headline')?:$f('name'),'intro'=>$f('intro'),'why'=>array_slice($why,0,3),'ben'=>$pair('benefits',4),'faq'=>$pair('faq',6),'pages'=>$pg,'feat'=>Proposal::lines($f('features')),'time'=>$f('timeline'),'samples'=>array_slice($sm,0,8),'pay'=>$pay,
       'one'=>$one>0?$money($one):'','year'=>$yr>0?$money($yr):'','month'=>$yr>0?$money(round($yr/12)):'','extra'=>$web&&$yr<=0&&$o['marketing']>0?price_yearly($o['marketing']):'',
       // The yearly price the way you want it shown: [label, price, small note], null = no yearly price
-      'yr'=>$yr>0?(price_monthly()?[$web?'Monthly care':'Every month',$money(round($yr/12)),'That is '.$money($yr).' for one year']:[$web?'Yearly care':'For one year',$money($yr),'That is about '.$money(round($yr/12)).' a month']):null,
+      'yr'=>$yr>0?(price_monthly()?[$web?'Monthly care':'Every month',$money(round($yr/12)),'That is '.$money($yr).' for one year'.$ads]:[$web?'Yearly care':'For one year',$money($yr),'That is about '.$money(round($yr/12)).' a month'.$ads]):null,
       'rating'=>$rt,'reviews'=>$rv,'book'=>!empty($lead['token'])?Booking::link($lead):'','cta'=>setting('report_cta','Book a free strategy call'),'wa'=>DesignSimple::wa($n,'proposal'),'phone'=>(string)setting('company_phone'),'email'=>(string)setting('company_email'),'site_url'=>preg_replace('~^https?://|/$~','',(string)setting('company_website')),'co'=>(string)setting('company_name'),'about'=>trim((string)setting('company_about')),'by'=>(string)setting('sender_name')];}
   private static function cols($n){return $n<=4?max(1,$n):($n<=6?3:($n<=8?4:($n===9?3:4)));} // columns for n boxes, so a row is never left half empty
   // ---- Drawn previews (SVG) with the business's own name ----
@@ -70,9 +72,18 @@ final class ProposalView{
     $h=$y-26;$dy=round((530-$h)/2-30);return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 690 530' width='690' height='530'>$bg<g transform='translate(0 $dy)'><rect x='300' y='30' width='364' height='$h' rx='18' fill='#FFFFFF' stroke='#D6D3D1' stroke-width='2'/>$b</g></svg>";}
   private static function cap($d){return $d['site']?'A first idea, drawn for you. We make the real design together with you.':'An example of a complete profile. Rating and reviews are your real ones.';}
 
+  // Look "Bold & clear", the same as the audit report. null = another look is chosen or it failed, then the standard look is used
+  static function isBold(){return setting('proposal_design')==='bold';}
+  private static function bold($lead,$p,$pdf){if(!self::isBold())return null;
+    try{if($pdf){foreach(['category','city'] as $k)$lead[$k]=DesignSimple::txt($lead[$k]??'');$lead['name']=DesignSimple::name($lead['name'],$lead['category']?:'Your business');}
+      $d=self::data($lead,$p);$h=$pdf?BoldOfferPdf::doc($d):BoldOfferWeb::page($d);return strlen((string)$h)<500?null:$h;}
+    catch(Throwable $e){logmsg('Proposal look Bold & clear: '.$e->getMessage().' in '.basename($e->getFile()).':'.$e->getLine().' – standard look used instead');return null;}}
+  // Colours of the bar above the page
+  static function bar(){return self::isBold()?ReportTheme::pair():null;}
+
   // ================= Web page =================
   static function web(array $lead,array $p):string{
-    if(($x=PrivateDesign::proposal($lead,$p,false))!==null)return $x;
+    if(($x=PrivateDesign::proposal($lead,$p,false)??self::bold($lead,$p,false))!==null)return $x;
     $d=self::data($lead,$p);$C=DesignSimple::pal(setting('brand_primary'),setting('brand_accent'));$t=fn($s)=>Report::t($s);
     $btn=($d['book']?'<a class="btn" href="'.e(safe_url($d['book'])).'">'.$t($d['cta']).'</a>':'').($d['wa']?'<a class="btn alt" href="'.e($d['wa']).'">WhatsApp us</a>':'');
     $logo=DesignSimple::logo($C['p'],56,200)?:'<b class="co">'.$t($d['co']).'</b>';$ck='<img src="'.DesignSimple::ico('check',$C['at'],3).'" alt="">';
@@ -117,6 +128,7 @@ C;
   // ================= PDF (dompdf: tables only) =================
   static function pdf(array $lead,array $p):string{
     if(($x=PrivateDesign::proposal($lead,$p,true))!==null)return $x;
+    if(($x=self::bold($lead,$p,true))!==null)return $x;
     foreach(['category','city'] as $k)$lead[$k]=DesignSimple::txt($lead[$k]??'');$lead['name']=DesignSimple::name($lead['name'],$lead['category']?:'Your business');
     $d=self::data($lead,$p);$C=DesignSimple::pal(setting('brand_primary'),setting('brand_accent'));$t=fn($s)=>e(DesignSimple::txt($s));[$fh,$fb]=DesignSimple::face();
     foreach($d['pages'] as &$x)$x=[DesignSimple::txt($x[0]),DesignSimple::txt($x[1])];unset($x);

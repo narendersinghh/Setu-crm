@@ -7,7 +7,7 @@ if(isset($_GET['preview'])){
   $l??=['id'=>0,'name'=>'Sample Business','category'=>$p['industry']?:'Local business','city'=>'Pune','address'=>'Baner, Pune','website'=>$p['kind']==='website'?'':'https://example.com','rating'=>4.4,'reviews'=>38,'phone'=>'','email'=>'','keyword'=>'','audit'=>'','position'=>7,'web_score'=>$p['kind']==='website'?null:52,'map_score'=>58,'contact_name'=>'','token'=>'','socials'=>'','campaign_id'=>0];
   while(ob_get_level())ob_end_clean();
   if(isset($_GET['pdf'])){$f=Proposal::pdf($l,$p);header('Content-Type: application/pdf');header('Content-Disposition: inline; filename="'.Proposal::fileName($p).'"');readfile($f);exit;}
-  echo PublicPage::wrap(ProposalView::web($l,$p),'Preview with '.$l['name'],[['See the PDF',url('proposals',['preview'=>$p['id'],'pdf'=>1]),0],['Edit proposal',url('proposal_edit',['id'=>$p['id']]),1]]);exit;}
+  echo PublicPage::wrap(ProposalView::web($l,$p),'Preview with '.$l['name'],[['See the PDF',url('proposals',['preview'=>$p['id'],'pdf'=>1]),0],['Edit proposal',url('proposal_edit',['id'=>$p['id']]),1]],false,ProposalView::bar());exit;}
 if(is_post()){
   $id=(int)($_POST['id']??0);$a=$_POST['a']??'';$p=Proposal::get($id);
   if($p){
