@@ -157,7 +157,9 @@ final class Queue{
     if(!$l)return;
     DB::update('leads',['stage'=>'auditing','last_error'=>null],'id=?',[$lid]);
     self::progress($lid,5,'Starting audit');
-    if($l['website']&&!$l['email']){self::progress($lid,8,'Looking for email & phone on the website');self::enrich($lid);}
+    // Not again when it was done in the last hour: a second look costs time on slow websites
+    $seen=DB::val("SELECT id FROM events WHERE lead_id=? AND type='enriched' AND created_at>NOW()-INTERVAL 1 HOUR LIMIT 1",[$lid]);
+    if($l['website']&&!$l['email']&&!$seen){self::progress($lid,8,'Looking for email & phone on the website');self::enrich($lid);}
     $a=jd($l['audit']);
     if($l['website']){$a['website']=Auditor::website($l['website'],fn($pct,$m)=>self::progress($lid,10+$pct*0.4,$m),$l);}
     if($l['source']==='maps')self::progress($lid,52,'Auditing Google Maps profile');

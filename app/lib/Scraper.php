@@ -5,7 +5,7 @@ final class Scraper{
     if($u==='')return '';
     if(!preg_match('~^https?://~i',$u))$u='http://'.$u;
     return $u;}
-  static function fetch($u){return http(self::norm($u),['timeout'=>25,'max'=>3000000,'public'=>true]);}
+  static function fetch($u){return http(self::norm($u),['timeout'=>20,'max'=>3000000,'public'=>true]);}
   // Open a business website. Google often lists an address that is dead only with (or without) "www.": then the other one is tried.
   // 'dead' = the listed address that does not open although the website itself works
   static function open($u){
