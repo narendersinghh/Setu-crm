@@ -13,13 +13,17 @@ final class Auditor{
     return $out;}
   static function website($site,$progress=null,$lead=null){
     $P=fn($pct,$m)=>$progress?$progress($pct,$m):null;
-    $ch=[];$m=[];
+    $ch=[];$m=[];$t0=microtime(true);
     $P(5,'Opening the website');
     $r=Scraper::open($site);
     // Bot protection (Cloudflare and others): the site works for visitors, we just cannot read it
     if(in_array($r['code'],[401,403,406,429,520],true)){
       self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');
       return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$r['url'],'blocked'=>true],'cats'=>[]];}
+    // No answer in time: slow or busy, which is not the same as a website that does not exist
+    if($r['code']===0&&preg_match('/timed? ?out/i',(string)$r['error'])){
+      self::c($ch,'Website is reachable','fail','The website did not answer our check in time. It was very slow or busy at that moment.',3,'Technical');
+      return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$site,'blocked'=>true,'slow'=>true],'cats'=>[]];}
     if($r['error']||$r['code']>=400||$r['code']===0){
       self::c($ch,'Website is reachable','fail','The website could not be opened ('.($r['code']?'HTTP '.$r['code']:(strpos((string)$r['error'],'Blocked:')===0||stripos((string)$r['error'],'resolve')!==false?'the address does not exist':$r['error'])).'). Visitors and Google see an error page.',5,'Technical');
       return ['score'=>0,'checks'=>$ch,'meta'=>['url'=>$site,'down'=>true],'cats'=>['Technical'=>0]];}
@@ -72,7 +76,7 @@ final class Auditor{
     $srcs=array_values(array_unique(array_filter($srcs)));$m['images']=count($srcs);
     if($srcs){
       $big=0;$tot=0;$n=0;
-      foreach(array_slice($srcs,0,8) as $s){$hd=self::size($s);if($hd>0){$n++;$tot+=$hd;if($hd>300*1024)$big++;}}
+      foreach(array_slice($srcs,0,8) as $s){if(microtime(true)-$t0>45)break;$hd=self::size($s);if($hd>0){$n++;$tot+=$hd;if($hd>300*1024)$big++;}}
       if($n){$m['img_avg_kb']=round($tot/$n/1024);self::c($ch,'Image optimisation',$big===0?'pass':($big<=2?'warn':'fail'),$big?$big.' of '.$n.' sampled images are over 300 KB (average '.$m['img_avg_kb'].' KB) – they slow the site down.':'Sampled images are well compressed (average '.$m['img_avg_kb'].' KB).',2,'Performance');}
       self::c($ch,'Modern image formats (WebP/AVIF)',$modern/max(1,count($srcs))>=.5?'pass':'warn',$modern.' of '.count($srcs).' images use modern formats. WebP is ~30% smaller than JPG/PNG.',1,'Performance');
       if(count($srcs)>5)self::c($ch,'Lazy-loading images',$lazy/count($srcs)>=.4?'pass':'warn',$lazy.' of '.count($srcs).' images load lazily – the rest all load at once.',1,'Performance');}
@@ -142,14 +146,15 @@ final class Auditor{
     if(setting('deep_crawl','1')==='1'&&$links){
       $P(78,'Crawling inner pages & checking for broken links');
       $pick=array_slice(array_keys(array_filter($links,fn($t,$u)=>$u!==$final&&$u!==rtrim($final,'/')&&!preg_match('~\.(pdf|jpe?g|png|zip)$|/cdn-cgi/|wp-login|/feed/?$|#~i',$u),ARRAY_FILTER_USE_BOTH)),0,10);
-      $bad=[];$noDesc=0;$titles=[$title];$crawled=0;
-      foreach($pick as $i=>$u){
+      $bad=[];$noDesc=0;$titles=[$title];$crawled=$tested=$late=0;$t1=microtime(true);
+      foreach($pick as $i=>$u){if($late>1||microtime(true)-$t1>25||$i&&microtime(true)-$t0>75)break; // a very slow site: what was seen so far is enough
         $pr=http($u,['timeout'=>8,'max'=>150000,'public'=>true]);
         if(in_array($pr['code'],[401,403,406,429,520],true))continue;
-        if($pr['code']>=400||$pr['code']===0){$bad[]=$u;continue;}
+        if($pr['code']===0){$late++;continue;} // no answer in time is not a broken link
+        $tested++;if($pr['code']>=400){$bad[]=$u;continue;}
         if($i<5){$crawled++;if(!preg_match('~<meta[^>]+name=["\']description["\']~i',$pr['body']))$noDesc++;if(preg_match('~<title[^>]*>(.*?)</title>~is',$pr['body'],$tm))$titles[]=trim($tm[1]);}}
       $m['crawled']=$crawled;$m['broken']=count($bad);
-      self::c($ch,'Broken internal links',$bad?'fail':'pass',$bad?count($bad).' of '.count($pick).' tested links are broken (e.g. '.mb_strimwidth($bad[0],0,70,'…').') – frustrating for visitors and Google.':'All '.count($pick).' tested internal links work.',2,'Technical');
+      if($tested)self::c($ch,'Broken internal links',$bad?'fail':'pass',$bad?count($bad).' of '.$tested.' tested links are broken (e.g. '.mb_strimwidth($bad[0],0,70,'…').') – frustrating for visitors and Google.':($tested>1?'All '.$tested.' tested internal links work.':'The tested internal link works.'),2,'Technical');
       if($crawled){self::c($ch,'Inner pages: meta descriptions',$noDesc===0?'pass':'warn',$noDesc.' of '.$crawled.' inner pages are missing a meta description.',1);
         $dup=array_sum(array_filter(array_count_values(array_map('mb_strtolower',$titles)),fn($n)=>$n>1));self::c($ch,'Unique page titles',$dup?'warn':'pass',$dup?$dup.' pages share the same title – Google cannot tell them apart.':'Each crawled page has its own title.',1);}}
     $P(88,'Website audit complete');

@@ -4,7 +4,7 @@ final class ReportTheme{
   // main = large areas and your own marks (white text on it), hi = highlight (dark text on it), dark = headings and text, pale = light page, route = quiet line on white,
   // mid and soft = the other businesses in charts, ring = quiet line on main, mut = small text, hip = light highlight text on main, bad/badt/badp = needs attention: area, text, light area
   const T=[
-    'blue'=>['Blue & yellow',['main'=>'#173DD1','hi'=>'#FFD23F','dark'=>'#0E1B4D','pale'=>'#E8EEFF','route'=>'#CFDAFC','mid'=>'#9DB2F3','soft'=>'#BCCAF8','ring'=>'#4A6AE6','mut'=>'#4A5790','hip'=>'#FFE88A','bad'=>'#FF6B57','badt'=>'#B5321F','badp'=>'#FFE4E0']],
+    'blue'=>['Blue & yellow',['main'=>'#101EC5','hi'=>'#F5D708','dark'=>'#0A1145','pale'=>'#E9EBFE','route'=>'#CED3FA','mid'=>'#9CA4EF','soft'=>'#BCC2F6','ring'=>'#4652DC','mut'=>'#4A5089','hip'=>'#FBEA7E','bad'=>'#FF6B57','badt'=>'#B5321F','badp'=>'#FFE4E0']],
     'green'=>['Green & lime',['main'=>'#0F6B52','hi'=>'#D4F05A','dark'=>'#0B2F27','pale'=>'#E5F5EE','route'=>'#C6E6DA','mid'=>'#8CC9B3','soft'=>'#B4DCCD','ring'=>'#3A8E76','mut'=>'#43655B','hip'=>'#E6F8A0','bad'=>'#FF7A59','badt'=>'#B03A1C','badp'=>'#FFE7DF']],
     'plum'=>['Plum & apricot',['main'=>'#A82A57','hi'=>'#FFB88F','dark'=>'#4A1942','pale'=>'#FCECE7','route'=>'#F4D2CF','mid'=>'#DFA0B4','soft'=>'#EFC6CF','ring'=>'#C55C80','mut'=>'#6E4763','hip'=>'#FFD9C2','bad'=>'#F2602C','badt'=>'#9E3E08','badp'=>'#FFE8D8']],
     'teal'=>['Teal & peach',['main'=>'#0B6475','hi'=>'#FFC6A5','dark'=>'#08313A','pale'=>'#E4F3F5','route'=>'#C2E2E6','mid'=>'#86C0CA','soft'=>'#B2D8DE','ring'=>'#3A8795','mut'=>'#42646B','hip'=>'#FFDFCE','bad'=>'#F4674C','badt'=>'#AE341B','badp'=>'#FFE5DF']],
@@ -20,7 +20,7 @@ final class ReportTheme{
   static function pair(){return self::key()==='brand'?[setting('brand_primary','#0B0B0B'),setting('brand_accent','#B8860B')]:[self::c('main'),self::c('hi')];}
   // A full theme out of two colours
   static function mix($P,$A){
-    $P=DesignSimple::hex($P,'#173DD1');$A=DesignSimple::hex($A,'#FFD23F');$m=DesignSimple::text($P,'#FFFFFF');$t=fn($f)=>Illus::tint($m,$f);
+    $P=DesignSimple::hex($P,'#101EC5');$A=DesignSimple::hex($A,'#F5D708');$m=DesignSimple::text($P,'#FFFFFF');$t=fn($f)=>Illus::tint($m,$f);
     $h=$A;for($i=0;$i<14&&(DesignSimple::contrast($h,$m)<3||DesignSimple::contrast($h,'#14141A')<7);$i++)$h=Illus::tint($h,.14);
     $d=$m;for($i=0;$i<20&&DesignSimple::contrast($d,'#FFFFFF')<14;$i++)$d=DesignSimple::shade($d,.14);$p=$t(.91);
     return ['main'=>$m,'hi'=>$h,'dark'=>$d,'pale'=>$p,'route'=>$t(.78),'mid'=>$t(.56),'soft'=>$t(.7),'ring'=>$t(.28),'mut'=>DesignSimple::text($t(.25),$p),'hip'=>Illus::tint($h,.5),'bad'=>'#FF7A66','badt'=>'#B0351F','badp'=>'#FFE6E1'];}
