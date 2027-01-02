@@ -105,8 +105,8 @@ final class Auditor{
     $m['internal_links']=count($links);
     $blog=(bool)array_filter(array_keys($links),fn($u)=>preg_match('~/(blog|news|articles|insights)~i',$u));
     self::c($ch,'Blog / fresh content',$blog?'pass':'warn',$blog?'Has a blog/news section.':'No blog or articles – no fresh content for Google and no answers to customers\' questions.',1,'Content');
-    $svc=count(array_filter(array_keys($links),fn($u)=>preg_match('~/(services?|treatments?|products?|solutions)/~i',$u)));
-    self::c($ch,'Dedicated service pages',$svc>=3?'pass':($svc?'warn':'fail'),$svc?$svc.' service pages linked.':'No separate service pages – each service needs its own page to rank for it.',2,'Content');
+    $svc=count(array_filter(array_keys($links),fn($u)=>preg_match('~/(?:our-)?(?:services?|treatments?|products?|solutions|special(?:i)?t(?:y|ies)|departments?|procedures?|courses?|practice-areas?)/[^/?]{3,}|/[^/?]*(?:cardiolog|ortho|neuro|urolog|gyna?ec|paediatric|pediatric|oncolog|radiolog|dermatolog|nephrolog|gastro|pulmon|ophthalm|dialysis|physiotherap|surgery|implant|root-canal|braces)[^/?]*~i',$u)));
+    if(!Words::school($lead['category']??''))self::c($ch,'Dedicated service pages',$svc>=3?'pass':($svc?'warn':'fail'),$svc?$svc.' service pages linked.':'No separate service pages – each service needs its own page to rank for it.',2,'Content');
     if(preg_match_all('~(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(\d{4})~i',$h,$cm)){$y=max(array_map('intval',$cm[1]));if($y&&$y<(int)date('Y')-1)self::c($ch,'Website freshness','warn','Footer copyright says '.$y.' – the site looks outdated to visitors.',1,'Content');}
     // ---------- Conversion
     $P(60,'Checking how the site turns visitors into enquiries');
@@ -116,7 +116,7 @@ final class Auditor{
     self::c($ch,'Ads tracking pixel (Meta)',$px?'pass':'warn',$px?'Meta pixel installed – can retarget visitors.':'No Meta pixel – visitors cannot be retargeted with ads.',1,'Conversion');
     $tel=preg_match('~href=["\']tel:~i',$h);
     self::c($ch,'Click-to-call button',$tel?'pass':'fail',$tel?'Phone number is clickable.':'Phone number is not clickable on mobile – callers have to copy it manually.',2,'Conversion');
-    $wa=preg_match('~wa\.me/|api\.whatsapp\.com|whatsapp://~i',$h);
+    $wa=preg_match('~wa\.me/|(?:api|web)\.whatsapp\.com|whatsapp://|joinchat|creame-whatsapp|ht-ctc|qlwapp~i',$h);
     self::c($ch,'WhatsApp chat button',$wa?'pass':'warn',$wa?'WhatsApp link present.':'No WhatsApp chat button – a big missed channel for enquiries in India.',1,'Conversion');
     $form=$q('//form')->length>0;
     self::c($ch,'Enquiry / contact form',$form?'pass':'warn',$form?'Enquiry form found.':'No enquiry form on the homepage.',1,'Conversion');

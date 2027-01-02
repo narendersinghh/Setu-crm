@@ -6,6 +6,7 @@ final class Words{
     if(preg_match('/driving|veterinar|\bvet\b|\bpet\b|animal/i',$c))return;
     if(preg_match("/(?<![\\p{L}])(?:pre|play)?school(?!\\s*(?:bus|uniform|suppl|bag|furniture))|kindergarten|educational institution|child care agency|day care/iu",$c))self::$on='school';
     elseif(preg_match('/hospital|clinic|doctor|dentist|dental|physiotherap|nursing home|medical cent/i',$c))self::$on='patient';}
+  static function school($category){$o=self::$on;self::start($category);$r=self::$on==='school';self::$on=$o;return $r;}
   static function stop(){self::$on='';}
   static function fit($s){
     if(!self::$on||stripos((string)$s,'customer')===false)return $s;$s=(string)$s;
