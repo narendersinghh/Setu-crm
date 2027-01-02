@@ -10,7 +10,7 @@ final class Scraper{
   // 'dead' = the listed address that does not open although the website itself works
   static function open($u){
     $r=self::fetch($u);if($r['code']!==0)return $r;
-    if(preg_match('/timed? ?out/i',(string)$r['error']))return self::fetch($u); // slow: one more try, another spelling of the address does not help
+    if(preg_match('/^Operation timed out/i',(string)$r['error']))return self::fetch($u); // slow: one more try, another spelling of the address does not help
     $v=preg_replace_callback('~^(https?://)(www\.)?~i',fn($m)=>$m[1].(empty($m[2])?'www.':''),self::norm($u),1);
     $x=self::fetch($v);if($x['code']<200||$x['code']>=400||$x['body']==='')return $r;
     // Only a short problem? Then the listed address is fine

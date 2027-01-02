@@ -21,7 +21,7 @@ final class Auditor{
       self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');
       return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$r['url'],'blocked'=>true],'cats'=>[]];}
     // No answer in time: slow or busy, which is not the same as a website that does not exist
-    if($r['code']===0&&preg_match('/timed? ?out/i',(string)$r['error'])){
+    if($r['code']===0&&preg_match('/^Operation timed out/i',(string)$r['error'])){
       self::c($ch,'Website is reachable','fail','The website did not answer our check in time. It was very slow or busy at that moment.',3,'Technical');
       return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$site,'blocked'=>true,'slow'=>true],'cats'=>[]];}
     if($r['error']||$r['code']>=400||$r['code']===0){
