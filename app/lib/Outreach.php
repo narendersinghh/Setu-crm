@@ -136,6 +136,23 @@ final class Outreach{
   static function waOk($phone){$n=phone_norm($phone);return strlen($n)>=8&&(strpos($n,'91')!==0||strlen($n)!==12||(bool)preg_match('/^91[6-9]\d{9}$/',$n));}
   // Write the WhatsApp message and / or email of one business and keep both on the list. Sends nothing. $o as in compose() + channels, whatsapp_number, email_to
   // Returns [channel => 'ready' or the reason why not]
+  // File with finished texts (from your AI tool): saves missing emails and social pages, own proposals, and puts the messages on the list. Sends nothing
+  static function import($json){
+    $j=json_decode((string)$json,true);$B=is_array($j)?($j['businesses']??null):null;if(!is_array($B)||!$B)throw new Exception('This is not a file with prepared messages.');if(count($B)>200)throw new Exception('Please import at most 200 businesses at once.');
+    $ok=0;$miss=[];$S=fn($v,$n)=>is_string($v)?mb_substr(trim($v),0,$n):'';
+    foreach($B as $b){$id=(int)(is_array($b)?($b['business_id']??0):0);$l=$id?DB::row('SELECT * FROM leads WHERE id=?',[$id]):null;
+      try{if(!$l||!lead_ok($l))throw new Exception('not found');
+        $em=strtolower($S($b['email']??'',190));if($em!==''&&!filter_var($em,FILTER_VALIDATE_EMAIL))$em='';if($em!==''&&!$l['email'])DB::update('leads',['email'=>$em],'id=?',[$id]);
+        if(!empty($b['social_links'])&&is_array($b['social_links']))foreach($b['social_links'] as $u)try{Social::save($id,[$u]);}catch(Throwable $e){$miss[]=$l['name'].': '.$e->getMessage();}
+        $wb=$S($b['website']??'',300);if($wb!==''&&!$l['website']&&preg_match('~^https?://[^\s"\'<>]+$~i',$wb))DB::update('leads',['website'=>$wb,'raw'=>je(['site_unlinked'=>1]+jd($l['raw']))],'id=?',[$id]); // found elsewhere, so the Google profile has no link to it
+        $nt=$S($b['check_first']??'',400);if($nt!==''&&!DB::val("SELECT id FROM events WHERE lead_id=? AND type='note' AND message=? LIMIT 1",[$id,'Check first: '.$nt]))event($id,'note','Check first: '.$nt);
+        if(($b['what']??'')==='none'){$none=($none??0)+1;continue;}
+        if(!empty($b['proposal'])&&is_array($b['proposal'])){$p=Proposal::get(Proposal::saveOwn(DB::row('SELECT * FROM leads WHERE id=?',[$id]),$b['proposal'],$S($b['proposal_kind']??'',20)));
+          if(strlen((string)ProposalView::web(DB::row('SELECT * FROM leads WHERE id=?',[$id]),$p))<500)throw new Exception('the proposal could not be drawn');}
+        $r=self::prepare($id,array_filter(['what'=>$S($b['what']??'both',10),'wa_text'=>$S($b['whatsapp_text']??'',3000),'whatsapp_number'=>$S($b['whatsapp_number']??'',40),'email_to'=>$em,'subject'=>$S($b['email_subject']??'',250),'email_text'=>$S($b['email_text']??'',8000),'social_text'=>$S($b['social_text']??'',900)],fn($v)=>$v!==''));
+        $n=count(array_keys($r,'ready',true));$ok+=$n;if(!$n)$miss[]=$l['name'].': '.implode(', ',array_unique($r));}
+      catch(Throwable $e){$miss[]=($l['name']??'Business '.$id).': '.$e->getMessage();}}
+    return ['ready'=>$ok,'businesses'=>count($B),'problems'=>$miss];}
   static function prepare($lid,$o=[]){
     $l=DB::row('SELECT l.*,COALESCE(c.keyword,l.category) keyword FROM leads l LEFT JOIN campaigns c ON c.id=l.campaign_id WHERE l.id=?',[$lid]);if(!$l)throw new Exception('This business does not exist.');
     $ch=array_intersect((array)($o['channels']??['whatsapp','email','social']),['whatsapp','email','social']);$c=self::compose($l,$o);$r=[];
