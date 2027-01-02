@@ -131,7 +131,7 @@ final class BoldOfferPdf{
 
   // ---- 4 What is included ----
   private static function included($d){
-    $G=self::groups($d['feat']);if(!$G)return null;$w=$d['web'];$p=new self($w?'main':'pale');$k=$p->k;$X=self::X;$c=$w?'#FFFFFF':'dark';$N=count($d['feat']);$y=$p->h1('All of this is included',$c,!empty($d['ads'])?'Only the money for the ads is extra. It goes to Google or Facebook.':($N>3?'You do not pay extra for any of these '.($N<10?self::word($N):$N).' things.':'You do not pay extra for it.'))+24;$n=count($G);$e=1050;$x=102;$iw=506;
+    $G=self::groups($d['feat']);if(!$G)return null;$w=$d['web'];$p=new self($w?'main':'pale');$k=$p->k;$X=self::X;$c=$w?'#FFFFFF':'dark';$N=count($d['feat']);$y=$p->h1('All of this is included',$c,!empty($d['ads'])?'Only the money for the ads is extra. It goes to Google or Facebook.':(!$d['show']?($N>3?ucfirst($N<10?self::word($N):(string)$N).' things, all part of one offer.':'It is all part of one offer.'):($N>3?'You do not pay extra for any of these '.($N<10?self::word($N):$N).' things.':'You do not pay extra for it.')))+24;$n=count($G);$e=1050;$x=102;$iw=506;
     $hz=$N<6?28:22;for($z=$N<6?19:17;$z>11.5;$z-=.5){$hs=array_map(function($g)use($z,$iw,$hz){$h=$hz+26;foreach($g[2] as $s)$h+=max(34,self::high($s,$iw,$z,2,'r',1.1)+8);return $h;},$G);if(array_sum($hs)+$n*26<=$e-$y-20)break;}
     $gp=($e-$y-10-array_sum($hs))/$n;$rg=min(20,($gp-26)/max(1,$N/$n+1));$rg=max(0,$rg);$p->route([[$X,0],[$X,$y],[$x,$y],[$x,$e],[$X,$e],[$X,1122]],$w?'#FFFFFF':'main',14,40);$yy=$y+10;
     foreach($G as $i=>[$h,$ic,$f]){$H=$hs[$i]+$rg*count($f);$sl=($e-$y-10-array_sum($hs)-$rg*$N)/$n;$q=$yy+$sl/2;$p->stop($x,$q+22,42,$p->bg,'hi',$ic,'dark',7);$q=$p->put(178,$q+2-($hz-22)*.7,540,$h,$hz,1,$w?'hi':'main','t')+12;
@@ -146,7 +146,17 @@ final class BoldOfferPdf{
     $p->ft='dark';return $p;}
 
   // ---- 6 Price ----
+  // Prices hidden: what new customers could bring. Left out when the value of a customer is not known
+  private static function bring($d){
+    $q=$d['pay'];if(!$q)return null;$p=new self('main');$k=$p->k;$X=self::X;$S=$q['scenarios'];$lb=fn($x)=>$x['extra'].' new customer'.($x['extra']===1?'':'s').' a month';$m=fn($v)=>self::x(setting('currency_symbol','₹').nf($v));
+    $p->h1('What new customers can bring you','#FFFFFF','This is our estimate, not a promise.');$B=746;$R=206;$cx=$X-$R;$cy=440;$p->route([[$X,0],[$X,$B]],'hi',30);$k->s("<circle cx='$cx' cy='$cy' r='$R' fill='none' stroke='".self::c('hi')."' stroke-width='30'/>");
+    $p->put($cx-160,$cy-78,320,$lb($S[0]),17,1,'hi','b',['a'=>'center']);$z=self::size($m($S[0]['revenue']),330,24,60);$p->put($cx-165,$cy-BoldKit::lh($z,.95)/2+2,330,$m($S[0]['revenue']),$z,1,'#FFFFFF','t',['a'=>'center']);$p->put($cx-150,$cy+46,300,'of extra sales in a year',14,1,'#FFFFFF','r',['a'=>'center']);
+    $w=$cx-$R-30-self::L;foreach(array_slice($S,1) as $i=>$x){$y=$cy-112+$i*132;$p->put(self::L,$y,$w,$lb($x),12.5,2,'hi','b',['l'=>1.05]);$p->put(self::L,$y+40,$w,$m($x['revenue']),self::size($m($x['revenue']),$w,16,30),1,'#FFFFFF','t');}
+    $p->box(0,$B,794,1122-$B,'#FFFFFF')->route([[$X,$B],[$X,1122]],'main');$y=$p->put(self::L,$B+44,self::W,'How we counted',22,1,'dark','t')+8;$y=$p->put(self::L,$y,self::W-20,$q['text'],14,5,'dark','r',['whole'=>1])+34;
+    if($d['later']){$k->disc('megaphone',self::L+34,$y+36,34,self::c('hi'),self::c('dark'),40);$a=$p->put(self::L+92,$y+6,self::W-100,'Later, if you like: new customers every month',17,2,'dark','t')+4;$p->put(self::L+92,$a,self::W-100,'We can also bring you customers from Google. You can decide later.',13.5,2);}
+    return $p;}
   private static function price($d){
+    if(!$d['show'])return self::bring($d);
     $r=[];if($d['one'])$r[]=[$d['yr']?'To start':($d['web']?'For everything':'In total'),$d['one'],'paid once'];if($d['yr'])$r[]=$d['yr'];$y=$d['pay'];$ex=$d['extra'];$p=new self('main');$k=$p->k;$X=self::X;$n=count($r);
     $p->h1($n?'Your price':'Your price, in writing','#FFFFFF',$n>1?'You pay one part once and the other part '.(price_monthly()?'every month.':'every year.'):($n?($d['one']?'One price, paid once. Everything in this proposal is included.':(!empty($d['ads'])?'One clear price for our work. Only the money for the ads is extra.':'One clear price. Everything in this proposal is included.')):'It depends on what you need. Tell us, and we send you a clear price.'));
     $low=$y||$ex;$B=$low?746:1122;$R=$low?206:262;$cx=$X-$R;$cy=$low?440:476;$p->route([[$X,0],[$X,$B]],'hi',30);$k->s("<circle cx='$cx' cy='$cy' r='$R' fill='none' stroke='".self::c('hi')."' stroke-width='30'/>");
@@ -158,9 +168,7 @@ final class BoldOfferPdf{
     if($low&&$n<2){$m=count($I);$st=min(112,330/max(1,$m));$y0=$cy-($m-1)*$st/2;foreach($I as $i=>[$ic,$s]){$q=$y0+$i*$st;$k->disc($ic,self::L+30,$q,30,'#FFFFFF',self::c('main'),34);$h=self::high($s,160,15.5,3,'b',1.08);$p->put(self::L+74,$q-$h/2,$cx-$R-22-self::L-74,$s,15.5,3,'#FFFFFF','b',['l'=>1.08]);}}
     elseif(!$low){$m=count($I);$w=(self::W-($m-1)*24)/$m;foreach($I as $i=>[$ic,$s]){$x=self::L+$i*($w+24);$k->disc($ic,$x+$w/2,868,50,'#FFFFFF',self::c('main'),56);$p->put($x,936,$w,$s,18,3,'#FFFFFF','t',['a'=>'center','l'=>1]);}}
     if($low){$p->box(0,$B,794,1122-$B,'#FFFFFF')->route([[$X,$B],[$X,1122]],'main');$yy=$B+($ex?34:54);
-      if($y){$fo=strpos($y['head'],'year')?'the first year':'all of this';$yy=$p->put(self::L,$yy,self::W,$y['n']<=11?'Just '.self::word($y['n']).' new customer'.($y['n']===1?' pays':'s pay').' for '.$fo:nf($y['n']).' new customers pay for '.$fo,$ex?22:28,2,'dark','t')+10;
-        if($y['n']<=40){$co=$y['n']>20?($ex?20:16):max(10,$y['n']);$s=min($ex?46:60,self::W/$co);$ro=(int)ceil($y['n']/$co);for($i=0;$i<$y['n'];$i++){$a=self::L+($i%$co+.5)*$s;$b=$yy+(intdiv($i,$co)+.5)*$s;$k->disc('user-round',$a,$b,$s*.42,self::c('main'),'#FFFFFF',$s*.48);}$yy+=$ro*$s+10;}
-        $v=preg_match('/divided by (.+?), the average/u',$y['text'],$m)?'Our estimate: one customer brings about '.$m[1].'. Your numbers may differ.':'This is our estimate. Your numbers may differ.';$yy=$p->put(self::L,$yy,self::W,$v,13.5,2,'mut')+22;}
+      if($y){$yy=$p->put(self::L,$yy,self::W,$y['head'],$ex?22:28,2,'dark','t')+10;$yy=$p->put(self::L,$yy,self::W,'Our estimate: one customer brings about '.money($y['customer_value']).'. Your numbers may differ.',13.5,2,'mut')+22;}
       if($ex){$yy=$y?max($yy,$B+220):$B+84;$k->disc('megaphone',self::L+42,$yy+50,42,self::c('hi'),self::c('dark'),48);$q=$p->put(self::L+110,$yy,self::W-116,$y?'Later, if you like: new customers every month':'Later, if you like: we bring you new customers every month',$y?17:22,2,'dark','t')+8;$q=$p->put(self::L+110,$q,self::W-116,'Our marketing plan is '.$ex.'.',$y?14.5:18,1,'main','b')+4;$p->put(self::L+110,$q,self::W-116,'It is not part of this price. You can decide later.',$y?13.5:15,1);}
     }else$p->ft='#FFFFFF';
     return $p;}

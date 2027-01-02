@@ -57,7 +57,7 @@ final class Proposal{
   // PDF to attach: your uploaded PDF, otherwise a personal one made from the proposal text. Returns an absolute path
   static function pdf($lead,$p){
     if($p['pdf']&&is_file(ROOT.'/'.$p['pdf']))return ROOT.'/'.$p['pdf'];
-    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),array_diff_key(self::offer($lead,$p),['proposal'=>1]),Price::vars($lead,$p),@filemtime(__DIR__.'/ProposalView.php'),setting('proposal_design'),ProposalView::isBold()?[ReportTheme::key(),@filemtime(__DIR__.'/BoldOfferPdf.php')]:0,PrivateDesign::forProposal()['time']??0])),0,10).'.pdf';
+    $f=STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-'.substr(md5(je([array_diff_key($p,['sent'=>1,'views'=>1]),array_intersect_key($lead,array_flip(['name','city','category','website','rating','reviews','position','contact_name'])),self::brand(),array_diff_key(self::offer($lead,$p),['proposal'=>1]),Price::vars($lead,$p),@filemtime(__DIR__.'/ProposalView.php'),setting('proposal_design'),Price::visible(),Roi::value($lead,self::offer($lead,$p)),ProposalView::isBold()?[ReportTheme::key(),@filemtime(__DIR__.'/BoldOfferPdf.php')]:0,PrivateDesign::forProposal()['time']??0])),0,10).'.pdf';
     if(!is_file($f)){@mkdir(dirname($f),0755,true);foreach(glob(STORAGE.'/reports/proposals/'.(int)$lead['id'].'-'.$p['id'].'-*.pdf')?:[] as $o)@unlink($o);file_put_contents($f,Report::pdf(ProposalView::pdf($lead,$p),'portrait'));}
     return $f;}
   // Everything of your branding that is printed: a change makes new PDFs

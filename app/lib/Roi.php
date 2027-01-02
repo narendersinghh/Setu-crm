@@ -7,6 +7,17 @@ final class Roi{
     $cv=(float)($offer['customer_value']??0);if($cv<=0)$cv=$n($op['customer_value']??0);
     $cr=(float)($offer['close_rate']??0);if($cr<=0){$cr=$n($op['conversion_rate']??0);if($cr>0&&$cr<1)$cr*=100;}
     return [$cv,$cr>0?min(100.0,$cr):20.0];}
+  // What new customers could bring, without any price: 1, 2 and 3 more a month (more when one customer is worth little). null = no value known
+  static function gain($cv){
+    $cv=(float)$cv;if($cv<=0)return null;$m=fn($v)=>setting('currency_symbol','₹').nf($v);$st=[];
+    foreach($cv>=2000?[1,2,3]:($cv>=500?[2,4,6]:[5,10,15]) as $x)$st[]=['extra'=>$x,'revenue'=>$x*12*$cv];$n=$st[0]['extra'];
+    return ['n'=>$n,'customer_value'=>$cv,'scenarios'=>$st,'head'=>$n.' new customer'.($n===1?'':'s').' a month could bring '.$m($st[0]['revenue']).' a year',
+      'text'=>'We count '.$m($cv).' of sales from one new customer. '.$n.' a month is '.($n*12).' in a year: '.($n*12).' × '.$m($cv).' = '.$m($st[0]['revenue']).'. These are sales before your own costs. It is an estimate, not a promise, and your own numbers may be different.'];}
+  // Value of one customer for a proposal: yours, otherwise the estimate of the audit report of this business
+  static function value($lead,$offer){
+    $v=(float)($offer['customer_value']??0);if($v>0||empty($lead['id']))return $v;static $c=[];$id=(int)$lead['id'];
+    if(!isset($c[$id])){$c[$id]=0.0;try{$r=DB::row('SELECT * FROM reports WHERE lead_id=? ORDER BY id DESC LIMIT 1',[$id]);$d=$r?jd($r['html']):[];if(!empty($d['opportunity'])){$d=Sane::fix(ReportData::clean($d),$lead,Report::competitors($lead));$c[$id]=self::values($d,[])[0];}}catch(Throwable $e){logmsg('Customer value for a proposal: '.$e->getMessage());}}
+    return $c[$id];}
   // 120000 → "₹1.2 lakh" for narrow places such as charts
   static function short($v){
     $c=setting('currency_symbol','₹');$s=$v<0?'-':'';$v=abs($v);$f=fn($x)=>$x<10?(string)round($x,1):(string)round($x);

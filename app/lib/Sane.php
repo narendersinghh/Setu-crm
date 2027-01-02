@@ -54,4 +54,4 @@ final class Sane{
     $a=[$gain,$pot?:$now,$s];foreach(['headline','summary','closing','competitors_insight'] as $k)if(is_string($d[$k]??null))$d[$k]=self::text($d[$k],...$a);
     if(is_string($d['market']['insight']??null))$d['market']['insight']=self::text($d['market']['insight'],...$a);
     foreach(['findings'=>['why'],'maps_opportunities'=>['why','effect'],'website_opportunities'=>['why','effect'],'plan'=>['result'],'how_we_help'=>['what','result'],'marketing_ideas'=>['what']] as $k=>$f)foreach(is_array($d[$k]??null)?$d[$k]:[] as $i=>$x)foreach($f as $y)if(is_array($x)&&is_string($x[$y]??null))$d[$k][$i][$y]=self::text($x[$y],...$a);
-    return $d;}}
+    return Price::visible()?$d:Price::hideAll($d);}}

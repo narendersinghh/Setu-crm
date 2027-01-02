@@ -77,7 +77,8 @@ final class ReportData{
       'compare'=>$map?array_merge([$you],array_map(fn($c)=>['name'=>(string)($c['name']??''),'rating'=>isset($c['rating'])?(float)$c['rating']:null,'reviews'=>(int)($c['reviews']??0),'position'=>(int)($c['position']??0)?:null,'website'=>!empty($c['website']),'you'=>false],array_slice((array)$comp,0,5))):[],
       'potential'=>['now'=>$ce,'possible'=>$pe,'missed'=>max(0,(int)round($pe-$ce)),'customer_value'=>$cv,'rate'=>$cr,'revenue_year'=>round(max(0,$pe-$ce)*12*$cr*$cv),'assumptions'=>trim((string)($op['assumptions']??''))],
       'outcomes'=>self::rows($d['outcomes']??[],'metric',4), // metric,today,target,timeframe
-      'roi'=>Roi::calc($lead,$d), // see Roi.php; null = leave the section out
+      'roi'=>Price::visible()?Roi::calc($lead,$d):null, // contains the price; null = prices are hidden or unknown, leave the section out
+      'gain'=>Roi::gain($cv), // what new customers could bring, without a price; null = leave it out
       'plan'=>self::rows($d['plan']??[],'title',4), // phase,title,actions[],result
       'quick_wins'=>self::rows($d['quick_wins']??[],'title',5), // title,how
       'how_we_help'=>self::rows($d['how_we_help']??[],'service',3), // service,what,result

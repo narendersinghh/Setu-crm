@@ -22,6 +22,28 @@ final class Price{
   static function vars($lead,$p=false){
     $g=self::get($lead,$p===false?Proposal::forLead($lead):$p);
     return ['yearly_fee'=>number_format($g['marketing']),'package_price'=>price_yearly($g['marketing']),'website_fee'=>number_format($g['website'])];}
+  // ---------- Hidden prices ----------
+  // Are prices shown in audit reports and proposals? Off unless you turn it on under My offers → Prices. Inside Setu you always see them
+  static function visible(){return setting('show_prices','0')==='1';}
+  // Values of the price placeholders for a text that goes into a proposal. Hidden: a dummy price, so hide() takes the whole sentence out
+  static function printed($lead,$p){$v=self::vars($lead,$p);return self::visible()?$v:array_map(fn()=>setting('currency_symbol','₹').'1 once',$v);}
+  private static function patterns(){static $r=null;if($r)return $r;
+    $a='(?:'.preg_quote((string)setting('currency_symbol','₹'),'~').'|₹|\$|€|£|\bRs\.?|\bINR)\s?\d(?:[\d,.]*\d)?(?:\s?(?:lakh|crore|k)\b)?(?:\s?/-)?';
+    $u='(?:one[- ]time|once|upfront|(?:a|per|each|every)\s+(?:month|year)|/\s?(?:month|year|mo|yr)\b|monthly|yearly|annually|for\s+(?:the|one|a)\s+(?:first\s+|whole\s+)?(?:year|month))';
+    return $r=[$a,$u];}
+  // Does this sentence name OUR price? The value of a customer or a market figure is not a price
+  private static function priced($s){[$a,$u]=self::patterns();$w='(?:our|us|we|website|plan|package|service|offer|price|fee)';
+    return preg_match('~'.$a.'~iu',$s)&&(preg_match('~'.$a.'\s*,?\s*(?:one[- ]time|once|upfront)\b~iu',$s)||preg_match('~'.$a.'\s*,?\s*'.$u.'~iu',$s)&&preg_match('~\b'.$w.'\b~iu',$s)||preg_match('~\b(?:our|website|plan|package|price|fee)\b[^.!?]{0,60}(?:\bis\b|\bcosts?\b|\bfor\b|\bat\b|\bfrom\b|:|,|\()\s*(?:only |just |about )?'.$a.'~iu',$s)&&!preg_match('~\b(?:worth|value|sales|brings?)\b~iu',$s));}
+  // Takes prices out of a text: "Hospital website, ₹25,000 one time" → "Hospital website"; a sentence that is about the price goes completely
+  static function hide($t){
+    if(!is_string($t)||$t===''||!preg_match('~'.self::patterns()[0].'~iu',$t))return $t;[$a,$u]=self::patterns();$one=$a.'(?:\s*,?\s*'.$u.')?';
+    return implode("\n",array_map(function($l)use($one){if(!self::priced($l))return $l;$o=[];
+      foreach(preg_split('~(?<=[.!?।])(?<!Rs\.)\s+~u',$l) as $s){
+        if(self::priced($s)){$s=preg_replace('~\s*(?:[,;:(–—-]\s*|\s)(?:(?:for|at|from|only|just)\s+)*'.$one.'(?:\s*(?:\+|and|or)\s*'.$one.')*\)?\s*([.!?]?)\s*$~iu','$1',$s);if(self::priced($s)||preg_match('~\b(?:is|are|costs?|price|fee|for|at|only|just)\W*$~iu',$s))$s='';}
+        if(trim($s)!=='')$o[]=$s;}
+      return implode(' ',$o);},explode("\n",$t)));}
+  // The same for a whole report. Market figures with a source stay
+  static function hideAll($d){$w=function($x,$k)use(&$w){if(is_array($x)){foreach($x as $i=>$y)if(!in_array((string)$i,['sources','url','stats'],true))$x[$i]=$w($y,$i);return $x;}return self::hide($x);};return $w($d,'');}
   // Where a price comes from, in words
   static function source($from,$industry=''){return ['business'=>'price of this business','proposal'=>'price in the proposal','industry'=>'price of the industry “'.$industry.'”','standard'=>'your standard price'][$from]??'';}
   // ---------- Typing prices ----------

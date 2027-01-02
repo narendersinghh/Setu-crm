@@ -88,9 +88,10 @@ TXT;
   static function offerText($lead){
     $o=Proposal::offer($lead);$p=$o['proposal'];$m=fn($v)=>setting('currency_symbol','₹').nf($v);$v=lead_vars($lead,Price::vars($lead,$p));
     $price=implode(' and ',array_filter([$o['one_time']>0?$m($o['one_time']).' one time':'',$o['yearly']>0?price_yearly($o['yearly']):'']));
+    $show=Price::visible();if(!$show)$v=Price::printed($lead,$p)+$v;$h=fn($s)=>$show?$s:Price::hide($s);
     $inc=$p?array_slice(array_merge(Proposal::lines($p['pages']),Proposal::lines($p['features'])),0,16):[];
-    return implode("\n",array_filter(['- Offer: '.$o['name'],!empty($p['headline'])?'- In short: '.tpl($p['headline'],$v):'',$price?'- Price: '.$price:'- Price: not fixed yet – do not mention a price',$inc?'- Includes: '.tpl(implode('; ',$inc),$v):'',
-      $o['kind']==='website'&&$o['marketing']>0?'- Optional after the website: marketing for '.price_yearly($o['marketing']):'',$o['customer_value']>0?'- Value of one customer (use this for customer_value): '.$m($o['customer_value']):'',$o['close_rate']>0?'- Enquiries that become customers (use this for conversion_rate): '.round($o['close_rate'],1).'%':'']));}
+    return implode("\n",array_filter(['- Offer: '.$o['name'],!empty($p['headline'])?'- In short: '.$h(tpl($p['headline'],$v)):'',!$show?'- Price: never mention our price, a fee or a payback time anywhere in the report. This goes before any other instruction about the price':($price?'- Price: '.$price:'- Price: not fixed yet – do not mention a price'),$inc?'- Includes: '.$h(tpl(implode('; ',$inc),$v)):'',
+      $o['kind']==='website'&&$o['marketing']>0?'- Optional after the website: marketing'.($show?' for '.price_yearly($o['marketing']):' every month'):'',$o['customer_value']>0?'- Value of one customer (use this for customer_value): '.$m($o['customer_value']):'',$o['close_rate']>0?'- Enquiries that become customers (use this for conversion_rate): '.round($o['close_rate'],1).'%':'']));}
   // Step 1 – market research brief with sources (live web search on Claude, model knowledge elsewhere).
   // Skipped completely when research is switched off in Settings → Connections → AI. Shared by businesses of the same kind in the same city (cached).
   static function research($leadId,$progress=null){
@@ -398,7 +399,7 @@ TXT;
     if($cls)try{return [self::pdf(self::drawn($cls,$c,true),defined($cls.'::PAPER')?$cls::PAPER:'portrait'),$k];}catch(Throwable $e){self::designFail($k,$e);}
     return [self::pdf(self::render(...$c)),'classic'];}
   // Short code of everything outside the report text that is printed in it: a change makes a new PDF
-  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0,ReportTheme::key(),$k==='bold'?@filemtime(__DIR__.'/BoldPdf.php'):0])),0,12);}
+  private static function printed($lead,$k){$o=Proposal::offer($lead);return substr(md5(je([Proposal::brand(),array_diff_key($o,['proposal'=>1]),Price::vars($lead,$o['proposal']),PrivateDesign::all()[$k]['time']??0,ReportTheme::key(),Price::visible(),$k==='bold'?@filemtime(__DIR__.'/BoldPdf.php'):0])),0,12);}
   // PDF file for a stored report – created on demand when missing or when another design was chosen
   static function pdfFile($r,$design=null){
     $k=self::designOf($r,$design);$old=(string)$r['pdf'];$is='classic';foreach(ReportData::designs() as $x=>$_)if($x!=='classic'&&substr($old,-strlen('-'.$x.'.pdf'))==='-'.$x.'.pdf')$is=$x;
