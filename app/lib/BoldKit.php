@@ -48,7 +48,7 @@ final class BoldKit{
   // Height of one line in the PDF
   static function lh($pt,$l){return $pt*4/3*$l*1.21;}
   // Short business name: what stands before a comma, dash or the town
-  static function short($s,$n=24,$city=''){$s=trim(preg_split('/\s*[,|(]|\s+[-–]\s+/u',(string)$s)[0]);if($city!=='')$s=trim(preg_replace('/\s+'.preg_quote($city,'/').'.*$/iu','',$s))?:$s;if($s===mb_strtoupper($s))$s=mb_convert_case($s,MB_CASE_TITLE);return self::cut(rtrim($s,'. '),$n);}
+  static function short($s,$n=24,$city=''){$s=trim(preg_split('/\s*[,|(]|\s+[-–]\s+|\s*[-–]\s*(?=(?:best|top|no\.?\s*1|number one|leading|famous)\b)/iu',(string)$s)[0]);if($city!=='')$s=trim(preg_replace('/\s+'.preg_quote($city,'/').'.*$/iu','',$s))?:$s;if($s===mb_strtoupper($s))$s=mb_convert_case($s,MB_CASE_TITLE);return self::cut(rtrim($s,'. '),$n);}
   // First and last week of a phase such as "Weeks 1-2", "Month 2", "Week 5 onwards"
   static function weeks($p,$i,$n){$p=strtolower((string)$p);preg_match_all('/\d+/',$p,$m);$m=array_map('intval',$m[0]);if($m){if(strpos($p,'month')!==false)[$a,$b]=[($m[0]-1)*4+1,min(12,end($m)*4)];elseif(strpos($p,'day')!==false)[$a,$b]=[(int)floor(max(0,$m[0]-1)/7)+1,(int)ceil(end($m)/7)];else[$a,$b]=[$m[0],end($m)];if($a>=1&&$a<=12&&$b>=$a)return [$a,min(12,$b)];}$s=12/$n;return [(int)floor($i*$s)+1,(int)floor(($i+1)*$s)];}
   static function money($v,$cur){if($v>=10000000)return $cur.rtrim(rtrim(number_format($v/10000000,1),'0'),'.').' crore';if($v>=100000)return $cur.rtrim(rtrim(number_format($v/100000,1),'0'),'.').' lakh';return $cur.nf($v);}

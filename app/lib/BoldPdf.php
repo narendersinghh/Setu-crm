@@ -227,7 +227,7 @@ final class BoldPdf{
     foreach([['phone',$a['phone'],'tel:'.preg_replace('/[^\d+]/','',(string)$a['phone'])],['mail',$a['email'],'mailto:'.$a['email']],['globe',$a['website'],'https://'.$a['website']],['user-round',linkedin_short(),linkedin_url()]] as [$ic,$s,$u])if((string)$s!==''){$k->icon($ic,self::L+12,$y+13,23,self::c('hi'));$z=self::size($s,350,10.5,13.5,1,'r');$p->raw(self::L+38,$y+(13.5-$z)*.8+1,360,'<a href="'.e($u).'" style="color:#FFFFFF;text-decoration:none">'.e(self::x($s)).'</a>',$z,'#FFFFFF');$y+=37;}
     $src=[];foreach($v['sources'] as $q){$s=trim(($q['publisher']??'')?:($q['title']??''));if($s!=='')$src[$s]=$s.(($q['year']??'')!==''?' '.$q['year']:'');}
     if($a['about'])$p->put(self::L,$y+12,390,self::one($a['about'],390,12.5,4),12.5,max(1,min(4,(int)floor((($src?1014:1060)-$y-12)/BoldKit::lh(12.5,1.15)))),'#FFFFFF');
-    if($src)$p->put(self::L,1024,390,implode(', ',$src),8.8,3,'#FFFFFF','r',['pre'=>'Where the numbers come from:','l'=>1.08]);
+    if($src)$p->put(self::L,1018,390,implode(', ',$src),8.8,3,'#FFFFFF','r',['pre'=>'Where the numbers come from:','l'=>1.08]);
     if($F){$p->put($cx-145,$cy+$R+26,290,$F[0]['title'],12.5,2,'#FFFFFF','b',['a'=>'center','l'=>1]);}
     $p->ft='#FFFFFF';return $p;}
 
