@@ -24,7 +24,10 @@ final class Scraper{
   // Find phones, emails and social links on a website (home + contact page)
   static function contacts($site){
     $res=['phones'=>[],'emails'=>[],'socials'=>[],'whatsapp'=>''];
-    $r=self::open($site);
+    // A Facebook, YouTube, map or directory page belongs to somebody else: its email and phone are not those of the business
+    $own='~^(?:https?:)?(?://)?(?:[\w-]+\.)*(?:youtube|youtu|google|facebook|fb|instagram|linkedin|twitter|x|wa|whatsapp|justdial|practo|indiamart|sulekha|linktr)\.(?:com|be|me|in|ee)(?:[/?:]|$)~i';
+    if(preg_match($own,trim((string)$site)))return ($p=Social::page($site))?['socials'=>[$p[0]=>$p[1]]]+$res:$res;
+    $r=self::open($site);if(preg_match($own,(string)$r['url']))return $res;
     if($r['code']<200||$r['code']>=400||$r['body']==='')return $res;
     $pages=[$r['body']];
     if(preg_match_all('~<a\b[^>]*href=["\']([^"\']*(?:contact|reach|about)[^"\']*)["\']~i',$r['body'],$m)){
@@ -46,7 +49,7 @@ final class Scraper{
     $res['phones']=array_slice($res['phones'],0,5);
     if(preg_match_all('~mailto:([^"\'?\s>]+)~i',$h,$m))foreach($m[1] as $x)$res['emails'][]=strtolower(urldecode($x));
     if(preg_match_all('~[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,10}~i',$text.' '.$h,$m))foreach($m[0] as $x)$res['emails'][]=strtolower($x);
-    $res['emails']=array_values(array_filter(array_unique($res['emails']),fn($x)=>filter_var($x,FILTER_VALIDATE_EMAIL)&&!preg_match('~\.(png|jpe?g|gif|webp|svg|css|js)$|example\.|sentry|wixpress|domain\.com|yourdomain|email\.com|@2x|godaddy~i',$x)));
+    $res['emails']=array_values(array_filter(array_unique($res['emails']),fn($x)=>filter_var($x,FILTER_VALIDATE_EMAIL)&&!preg_match('~\.(png|jpe?g|gif|webp|svg|css|js)$|example\.|sentry|wixpress|domain\.com|yourdomain|email\.com|@2x|godaddy|mysite\.com|@google\.com|hugedomains~i',$x)));
     foreach(['facebook'=>'facebook\.com','instagram'=>'instagram\.com','linkedin'=>'linkedin\.com','youtube'=>'youtube\.com','twitter'=>'(?:twitter|x)\.com'] as $k=>$p)if(empty($res['socials'][$k])&&preg_match('~https?://(?:www\.)?'.$p.'/[^"\'\s<>]+~i',$h,$m)&&!preg_match('~sharer|share\?|intent/~i',$m[0]))$res['socials'][$k]=$m[0];}
   static function abs($href,$base){
     $href=trim((string)$href);

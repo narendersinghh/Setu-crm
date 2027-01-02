@@ -2,6 +2,7 @@
 // Proposal in the look "Bold & clear" for print: the offer that belongs to the report of BoldPdf, same type, icons and route line. Pages are drawn with absolute boxes, because dompdf has no flex or grid.
 // The line enters and leaves every page at x = X, so it runs on when a page is left out. All facts and prices come from ProposalView::data()
 final class BoldOfferPdf{
+  use SoftwarePage;
   const X=746;const L=56;const W=666; // the line, left edge and width of the texts
   private $k;private $h='';private $bg;private $ft='mut';
   private function __construct($bg){$this->bg=$bg;$this->k=new BoldKit(794,1123);} // one pixel more than the page, so no edge shows
@@ -196,12 +197,13 @@ $g=min(46,$h*.17);$k->disc('globe',$x+34+$g,$b,$g,self::c('hi'),self::c('dark'),
     foreach([[$d['book'],$d['cta'],'main','#FFFFFF'],[$d['wa'],'WhatsApp us','hi','dark']] as [$u,$s,$bg,$c])if($u){$s=BoldKit::cut(self::x($s),40);$w=BoldKit::wid($s,14,'b')*1.02+60;$p->box($x,$y,$w,60,$bg,30);$p->raw($x,$y+17,$w-4,'<a href="'.e($u).'" style="color:'.self::c($c).';text-decoration:none">'.e($s).'</a>',14,$c,'b',['a'=>'center']);$x+=$w+14;}
     $y=$p->put(self::L,$B+38,370,$d['co'],22,1,'#FFFFFF','t')+16;
     foreach([['phone',$d['phone'],'tel:'.preg_replace('/[^\d+]/','',$d['phone'])],['mail',$d['email'],'mailto:'.$d['email']],['globe',$d['site_url'],'https://'.$d['site_url']],['user-round',linkedin_short(),linkedin_url()]] as [$ic,$s,$u])if((string)$s!==''){$k->icon($ic,self::L+12,$y+13,23,self::c('hi'));$z=self::size($s,350,10.5,13.5,1,'r');$p->raw(self::L+38,$y+(13.5-$z)*.8+1,360,'<a href="'.e($u).'" style="color:#FFFFFF;text-decoration:none">'.e(self::x($s)).'</a>',$z,'#FFFFFF');$y+=39;}
-    if($d['about']!=='')$p->put(self::L,$y+14,390,preg_split('/(?<=[.!?])\s+(?=\p{Lu})/u',self::x($d['about']))[0],13,max(1,min(4,(int)floor((1060-$y-14)/BoldKit::lh(13,1.15)))),'#FFFFFF');
+    if($cr=Software::creative()){$p->put(self::L,$y+12,390,$cr[0],15,1,'hi','t');$p->raw(self::L,$y+35,400,'<a href="'.e(linkedin_url()).'" style="color:#FFFFFF">'.e($cr[1]).'</a>',12.5,'#FFFFFF');}
+    elseif($d['about']!=='')$p->put(self::L,$y+14,390,preg_split('/(?<=[.!?])\s+(?=\p{Lu})/u',self::x($d['about']))[0],13,max(1,min(4,(int)floor((1060-$y-14)/BoldKit::lh(13,1.15)))),'#FFFFFF');
     $p->put($cx-150,$cy+$R+26,300,$d['pname'],13.5,2,'#FFFFFF','b',['a'=>'center','l'=>1]);$p->ft='#FFFFFF';return $p;}
 
   static function doc(array $d):string{
     $sn=BoldKit::short(self::x($d['name']),64,$d['city']);$M=!$d['web'];
-    $P=array_values(array_filter([self::cover($d,$sn),self::found($d,$sn),$M?self::steps($d):self::pages($d),self::included($d),self::gains($d),$M?null:self::steps($d),self::price($d),self::questions($d),self::closing($d)]));$n=count($P);$o='';
+    $P=array_values(array_filter([self::cover($d,$sn),self::found($d,$sn),$M?self::steps($d):self::pages($d),self::included($d),self::gains($d),$M?null:self::steps($d),self::software($d['cat']),self::price($d),self::questions($d),self::closing($d)]));$n=count($P);$o='';
     foreach($P as $i=>$p){if($p->ft!==''){$p->put(self::L,1080,400,BoldKit::cut($sn,52),8.8,1,$p->ft);$p->put(self::L+366,1080,300,self::x($d['co']).', page '.($i+1),8.8,1,$p->ft,'r',['a'=>'right']);}
       $o.='<div style="position:relative;width:794px;height:1122px;overflow:hidden;background:'.self::c($p->bg).($i<$n-1?';page-break-after:always':'').'">'.$p->k->pdf(0,0).$p->h.'</div>';}
     return '<!doctype html><html><head><meta charset="utf-8"><title>'.e('Proposal for '.self::x($d['name'])).'</title><style>'.DesignSimple::faces().'@page{size:A4 portrait;margin:0}body{margin:0;font-family:\''.DesignSimple::face()[1].'\',sans-serif;color:'.self::c('dark').'}b{font-weight:600}</style></head><body>'.$o.'</body></html>';}}

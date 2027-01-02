@@ -17,7 +17,7 @@ final class Auditor{
     $P(5,'Opening the website');
     $r=Scraper::open($site);
     // Bot protection (Cloudflare and others): the site works for visitors, we just cannot read it
-    if(in_array($r['code'],[401,403,429],true)){
+    if(in_array($r['code'],[401,403,406,429,520],true)){
       self::c($ch,'Website is reachable','warn','The website is online, but its security protection blocked our automatic check (HTTP '.$r['code'].'), so its details could not be measured.',1,'Technical');
       return ['score'=>null,'checks'=>$ch,'meta'=>['url'=>$r['url'],'blocked'=>true],'cats'=>[]];}
     if($r['error']||$r['code']>=400||$r['code']===0){
@@ -145,7 +145,7 @@ final class Auditor{
       $bad=[];$noDesc=0;$titles=[$title];$crawled=0;
       foreach($pick as $i=>$u){
         $pr=http($u,['timeout'=>8,'max'=>150000,'public'=>true]);
-        if(in_array($pr['code'],[401,403,429],true))continue;
+        if(in_array($pr['code'],[401,403,406,429,520],true))continue;
         if($pr['code']>=400||$pr['code']===0){$bad[]=$u;continue;}
         if($i<5){$crawled++;if(!preg_match('~<meta[^>]+name=["\']description["\']~i',$pr['body']))$noDesc++;if(preg_match('~<title[^>]*>(.*?)</title>~is',$pr['body'],$tm))$titles[]=trim($tm[1]);}}
       $m['crawled']=$crawled;$m['broken']=count($bad);

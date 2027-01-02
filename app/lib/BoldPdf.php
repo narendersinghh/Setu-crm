@@ -2,6 +2,7 @@
 // Report design "Bold & clear" for print: A4 pages drawn with absolute boxes, because dompdf has no flex or grid. Every page is one object: a drawing below, measured texts above.
 // One message per page, said in the heading. The route line enters and leaves every page at x = X, so it runs on from page to page, also when a page is left out.
 final class BoldPdf{
+  use SoftwarePage;
   const X=746;const L=56;const W=666; // the line, left edge and width of the texts
   private $k;private $h='';private $bg;private $ft='mut';
   private function __construct($bg){$this->bg=$bg;$this->k=new BoldKit(794,1123);} // one pixel more than the page, so no edge shows
@@ -57,7 +58,7 @@ final class BoldPdf{
   private static function scores($v){
     $w=fn($s)=>mb_strtolower(DesignSimple::word($s)[0]);$o=[];if($v['map_score']!==null)$o[]=[(string)$v['map_score'],$v['map_score']/100,'Google profile','of 100, '.$w($v['map_score']),'map-pin'];
     if($v['rating'])$o[]=[nf($v['rating'],1),$v['rating']/5,'Google rating',$v['reviews']?'of 5, '.nf($v['reviews']).' review'.($v['reviews']===1?'':'s'):'of 5','star'];
-    $o[]=$v['web_score']!==null?[(string)$v['web_score'],$v['web_score']/100,'Website','of 100, '.$w($v['web_score']),'globe']:['',null,'Website',$v['website']!==''?'did not open':'none yet','globe'];
+    if($v['web_score']!==null||!$v['has_web'])$o[]=$v['web_score']!==null?[(string)$v['web_score'],$v['web_score']/100,'Website','of 100, '.$w($v['web_score']),'globe']:['',null,'Website',$v['website']!==''?'did not open':'none yet','globe'];
     $c=$v['counts'];if(count($o)<3&&$c['checks'])$o[]=[(string)$c['pass'],$c['pass']/$c['checks'],'Things already good','of '.$c['checks'].' we checked','list-checks'];
     if(count($o)<3&&$c['problems'])$o[]=[(string)$c['problems'],1,$c['problems']===1?'Thing to fix':'Things to fix','in this report','wrench'];
     return array_slice($o,0,3);}
@@ -225,14 +226,15 @@ final class BoldPdf{
     $y=$p->put(self::L,$B+34,370,$a['name'],22,1,'#FFFFFF','t')+14;
     foreach([['phone',$a['phone'],'tel:'.preg_replace('/[^\d+]/','',(string)$a['phone'])],['mail',$a['email'],'mailto:'.$a['email']],['globe',$a['website'],'https://'.$a['website']],['user-round',linkedin_short(),linkedin_url()]] as [$ic,$s,$u])if((string)$s!==''){$k->icon($ic,self::L+12,$y+13,23,self::c('hi'));$z=self::size($s,350,10.5,13.5,1,'r');$p->raw(self::L+38,$y+(13.5-$z)*.8+1,360,'<a href="'.e($u).'" style="color:#FFFFFF;text-decoration:none">'.e(self::x($s)).'</a>',$z,'#FFFFFF');$y+=37;}
     $src=[];foreach($v['sources'] as $q){$s=trim(($q['publisher']??'')?:($q['title']??''));if($s!=='')$src[$s]=$s.(($q['year']??'')!==''?' '.$q['year']:'');}
-    if($a['about'])$p->put(self::L,$y+12,390,self::one($a['about'],390,12.5,4),12.5,max(1,min(4,(int)floor((($src?1014:1060)-$y-12)/BoldKit::lh(12.5,1.15)))),'#FFFFFF');
+    if($cr=Software::creative()){$p->put(self::L,$y+12,390,$cr[0],15,1,'hi','t');$p->raw(self::L,$y+35,400,'<a href="'.e(linkedin_url()).'" style="color:#FFFFFF">'.e($cr[1]).'</a>',12.5,'#FFFFFF');}
+    elseif($a['about'])$p->put(self::L,$y+12,390,self::one($a['about'],390,12.5,4),12.5,max(1,min(4,(int)floor((($src?1014:1060)-$y-12)/BoldKit::lh(12.5,1.15)))),'#FFFFFF');
     if($src)$p->put(self::L,1018,390,implode(', ',$src),8.8,3,'#FFFFFF','r',['pre'=>'Where the numbers come from:','l'=>1.08]);
     if($F){$p->put($cx-145,$cy+$R+26,290,$F[0]['title'],12.5,2,'#FFFFFF','b',['a'=>'center','l'=>1]);}
     $p->ft='#FFFFFF';return $p;}
 
   static function doc(array $v):string{
     $v['name']=DesignSimple::name($v['name'],$v['category']?:'Your business');$sn=BoldKit::short($v['name'],64,$v['city']);
-    $P=array_values(array_filter([self::cover($v,$sn),self::today($v),self::nearby($v),self::journey($v),self::fix($v),self::ideas($v),self::plan($v),self::week($v),self::pays($v),self::closing($v)]));$n=count($P);$o='';
+    $P=array_values(array_filter([self::cover($v,$sn),self::today($v),self::nearby($v),self::journey($v),self::fix($v),self::ideas($v),self::plan($v),self::week($v),self::software($v['category'].' '.$v['keyword']),self::pays($v),self::closing($v)]));$n=count($P);$o='';
     foreach($P as $i=>$p){if($p->ft!==''){$p->put(self::L,1080,400,BoldKit::cut($sn,52),8.8,1,$p->ft);$p->put(self::L+366,1080,300,self::x($v['agency']['name']).', page '.($i+1),8.8,1,$p->ft,'r',['a'=>'right']);}
       $o.='<div style="position:relative;width:794px;height:1122px;overflow:hidden;background:'.self::c($p->bg).($i<$n-1?';page-break-after:always':'').'">'.$p->k->pdf(0,0).$p->h.'</div>';}
     return '<!doctype html><html><head><meta charset="utf-8"><title>'.e(self::x($v['name'])).'</title><style>'.DesignSimple::faces().'@page{size:A4 portrait;margin:0}body{margin:0;font-family:\''.DesignSimple::face()[1].'\',sans-serif;color:'.self::c('dark').'}b{font-weight:600}</style></head><body>'.$o.'</body></html>';}}
