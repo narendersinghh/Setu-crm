@@ -74,8 +74,8 @@ final class ProposalView{
   static function isBold(){return setting('proposal_design')==='bold';}
   private static function bold($lead,$p,$pdf){if(!self::isBold())return null;
     try{if($pdf){foreach(['category','city'] as $k)$lead[$k]=DesignSimple::txt($lead[$k]??'');$lead['name']=DesignSimple::name($lead['name'],$lead['category']?:'Your business');}
-      $d=self::data($lead,$p);$h=$pdf?BoldOfferPdf::doc($d):BoldOfferWeb::page($d);return strlen((string)$h)<500?null:$h;}
-    catch(Throwable $e){logmsg('Proposal look Bold & clear: '.$e->getMessage().' in '.basename($e->getFile()).':'.$e->getLine().' – standard look used instead');return null;}}
+      Words::start($lead['category']??'');$d=self::data($lead,$p);$h=$pdf?BoldOfferPdf::doc($d):Words::html(BoldOfferWeb::page($d));return strlen((string)$h)<500?null:$h;}
+    catch(Throwable $e){logmsg('Proposal look Bold & clear: '.$e->getMessage().' in '.basename($e->getFile()).':'.$e->getLine().' – standard look used instead');return null;}finally{Words::stop();}}
   // Colours of the bar above the page
   static function bar(){return self::isBold()?ReportTheme::pair():null;}
 

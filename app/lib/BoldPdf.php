@@ -6,7 +6,7 @@ final class BoldPdf{
   private $k;private $h='';private $bg;private $ft='mut';
   private function __construct($bg){$this->bg=$bg;$this->k=new BoldKit(794,1123);} // one pixel more than the page, so no edge shows
   private static function c($n){return $n[0]==='#'?$n:ReportTheme::c($n);}
-  private static function x($s){return DesignSimple::txt($s);}
+  private static function x($s){return Words::fit(DesignSimple::txt($s));}
   // Lines needed; headline type is set a little tighter than the table of widths says
   private static function ln($s,$w,$pt,$k='r'){return BoldKit::lines($s,$k==='t'?$w*1.03:$w,$pt,$k);}
   // Icon for a text; places on the map get the cup instead of the phone that "number 1" would bring

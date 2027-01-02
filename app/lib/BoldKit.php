@@ -7,7 +7,7 @@ final class BoldKit{
   static function c($n){return ReportTheme::c($n);}
   function s($b){$this->b.=$b;return $this;}
   // Text: $y = baseline, $a = l|m|r, $f = 0 normal, 1 strong, 2 headline type
-  function t($x,$y,$s,$z=14,$c=null,$a='l',$f=0){$this->x[]=[$x,$y,(string)$s,$z,$c??self::c('dark'),$a,$f];return $this;}
+  function t($x,$y,$s,$z=14,$c=null,$a='l',$f=0){$this->x[]=[$x,$y,(string)Words::fit($s),$z,$c??self::c('dark'),$a,$f];return $this;}
   // Icon $n in a square of $z px around its middle ($x,$y)
   function icon($n,$x,$y,$z=24,$c='#FFFFFF',$w=1.9){$k=$z/24;$this->b.="<g transform='translate(".round($x-$z/2,2)." ".round($y-$z/2,2).") scale(".round($k,4).")' fill='none' stroke='$c' stroke-width='$w' stroke-linecap='round' stroke-linejoin='round'>".self::ICON[$n]."</g>";return $this;}
   // Icon on a round area
