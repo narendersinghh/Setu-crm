@@ -74,7 +74,7 @@ final class ReportData{
       'trends'=>self::rows($d['industry_trends']??[],'title',3), // title,detail
       'journey'=>['searches'=>$n($jr['monthly_searches']??0),'views'=>$n($jr['profile_views']??0),'actions'=>$n($jr['actions']??0),'customers'=>$n($jr['customers']??0),'note'=>trim((string)($jr['note']??''))],
       'competitors_insight'=>trim((string)($d['competitors_insight']??'')),
-      'compare'=>$map&&!Auditor::noReviews($lead)?array_merge([$you],array_map(fn($c)=>['name'=>(string)($c['name']??''),'rating'=>isset($c['rating'])?(float)$c['rating']:null,'reviews'=>(int)($c['reviews']??0),'position'=>(int)($c['position']??0)?:null,'website'=>!empty($c['website']),'you'=>false],array_slice((array)$comp,0,5))):[],
+      'compare'=>$map&&!Auditor::noReviews($lead)?array_merge([$you],array_map(fn($c)=>['name'=>(string)($c['name']??''),'rating'=>isset($c['rating'])?(float)$c['rating']:null,'reviews'=>(int)($c['reviews']??0),'position'=>(int)($c['position']??0)?:null,'website'=>!empty($c['website']),'you'=>false],array_slice(array_values(array_filter((array)$comp,fn($c)=>!Auditor::hiddenReviews($c))),0,5))):[],
       'potential'=>['now'=>$ce,'possible'=>$pe,'missed'=>max(0,(int)round($pe-$ce)),'customer_value'=>$cv,'rate'=>$cr,'revenue_year'=>round(max(0,$pe-$ce)*12*$cr*$cv),'assumptions'=>trim((string)($op['assumptions']??''))],
       'outcomes'=>self::rows($d['outcomes']??[],'metric',4), // metric,today,target,timeframe
       'roi'=>Price::visible()?Roi::calc($lead,$d):null, // contains the price; null = prices are hidden or unknown, leave the section out

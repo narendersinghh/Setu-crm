@@ -183,6 +183,8 @@ final class Auditor{
     return ['score'=>(int)round(($L['categories']['performance']['score']??0)*100),'lcp'=>round(($a['largest-contentful-paint']['numericValue']??0)/1000,1),'cls'=>round($a['cumulative-layout-shift']['numericValue']??0,2),'tbt'=>(int)($a['total-blocking-time']['numericValue']??0)];}
   // Google profile checks from data we already have. Anything Google did not tell us is left out, never reported as missing
   // Google shows no ratings and reviews for general education schools. "No reviews" is then not a weakness and is never mentioned
+  // A neighbour whose reviews Google does not show (ordinary schools). "0 reviews" would be a false statement
+  static function hiddenReviews($c){return !(float)($c['rating']??0)&&!(int)($c['reviews']??0)&&(self::noReviews($c)||preg_match('/\b(school|vidyalaya|vidya|mandir|academy|convent|gurukul|college)\b/i',(string)($c['name']??'')));}
   static function noReviews($l){return !(float)($l['rating']??0)&&!(int)($l['reviews']??0)&&(bool)preg_match("~^(?:(?:private|public|primary|elementary|middle|secondary|senior|higher|high|boarding|girls'?|boys'?|co-?ed(?:ucational)?|combined|international|religious|catholic|government|general education|state|community|day)\s+)*school$~i",trim((string)($l['category']??'')));}
   static function map($lead,$competitors){
     $ch=[];$raw=jd($lead['raw']);$cid=(int)($lead['campaign_id']??0);
